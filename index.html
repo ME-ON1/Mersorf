@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reel to Map</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ReelMap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css"/>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d1117;color:#e6edf3;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+  /* Header */
+  .header{padding:14px 20px;border-bottom:1px solid #21262d;display:flex;align-items:center;gap:16px;flex-shrink:0}
+  .header h1{font-size:16px;font-weight:600;color:#f0f6fc;white-space:nowrap}
+  .tab-btn{padding:5px 14px;border-radius:6px;border:1px solid #30363d;background:transparent;color:#8b949e;font-size:13px;cursor:pointer;transition:all .15s}
+  .tab-btn.active{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  .pin-count{background:#30363d;border-radius:12px;padding:2px 8px;font-size:11px;color:#8b949e;font-weight:600}
+
+  /* Boards bar */
+  .boards-bar{display:flex;align-items:center;gap:8px;padding:8px 20px;border-bottom:1px solid #21262d;flex-shrink:0;overflow-x:auto;scrollbar-width:none}
+  .boards-bar::-webkit-scrollbar{display:none}
+  .board-chip{padding:5px 12px;border-radius:20px;border:1px solid #30363d;background:#161b22;color:#8b949e;font-size:12px;cursor:pointer;white-space:nowrap;transition:all .15s;display:flex;align-items:center;gap:6px}
+  .board-chip.active{background:#1f6feb22;border-color:#1f6feb;color:#58a6ff}
+  .board-chip:hover:not(.active){background:#21262d;color:#e6edf3}
+  .board-chip-del{font-size:14px;color:#484f58;line-height:1;padding:0 2px}
+  .board-chip-del:hover{color:#f85149}
+  .board-add{padding:5px 10px;border-radius:20px;border:1px dashed #30363d;background:transparent;color:#484f58;font-size:12px;cursor:pointer;white-space:nowrap}
+  .board-add:hover{border-color:#8b949e;color:#8b949e}
+
+  /* Input panel */
+  .input-panel{padding:14px 20px;border-bottom:1px solid #21262d;flex-shrink:0;display:flex;flex-direction:column;gap:10px}
+  .url-row{display:flex;gap:8px}
+  .url-input{flex:1;padding:8px 12px;border-radius:6px;border:1px solid #30363d;background:#161b22;color:#e6edf3;font-size:13px;outline:none}
+  .url-input:focus{border-color:#1f6feb}
+  .url-input::placeholder{color:#484f58}
+  .btn{padding:8px 16px;border-radius:6px;border:none;font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;white-space:nowrap}
+  .btn-primary{background:#1f6feb;color:#fff}
+  .btn-primary:hover{background:#388bfd}
+  .btn-primary:disabled{background:#21262d;color:#484f58;cursor:not-allowed}
+  .btn-ghost{background:#21262d;color:#8b949e;border:1px solid #30363d}
+  .btn-ghost:hover{background:#30363d;color:#e6edf3}
+
+  /* Preview card */
+  .preview-card{display:none;background:#161b22;border:1px solid #30363d;border-radius:8px;padding:12px;gap:12px}
+  .preview-card.show{display:flex}
+  .preview-embed{width:120px;height:160px;border-radius:6px;flex-shrink:0;border:none;background:#21262d;overflow:hidden}
+  .preview-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+  .preview-hint{font-size:11px;color:#484f58;font-style:italic}
+
+  /* Location search */
+  .location-row{display:flex;gap:8px;align-items:center}
+  .location-input{flex:1;padding:7px 12px;border-radius:6px;border:1px solid #30363d;background:#161b22;color:#e6edf3;font-size:13px;outline:none}
+  .location-input:focus{border-color:#388bfd}
+  .location-results{background:#161b22;border:1px solid #30363d;border-radius:6px;overflow:hidden;max-height:160px;overflow-y:auto}
+  .location-result{padding:9px 12px;font-size:12px;color:#8b949e;cursor:pointer;border-bottom:1px solid #21262d;line-height:1.4}
+  .location-result:last-child{border-bottom:none}
+  .location-result:hover{background:#21262d;color:#e6edf3}
+  .location-result strong{color:#58a6ff;display:block;font-size:13px;margin-bottom:2px}
+
+  /* Map */
+  #map{flex:1;background:#0d1117}
+  .leaflet-container{background:#1a1f2e!important}
+
+  /* List view */
+  .list-view{flex:1;overflow-y:auto;padding:16px 20px;display:none;flex-direction:column;gap:12px}
+  .list-view.show{display:flex}
+  .pin-card{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:14px;display:flex;gap:12px;align-items:flex-start}
+  .pin-card-thumb{width:60px;height:60px;object-fit:cover;border-radius:6px;flex-shrink:0;background:#21262d}
+  .pin-card-info{flex:1;min-width:0}
+  .pin-card-place{font-size:14px;font-weight:600;color:#f0f6fc;margin-bottom:3px}
+  .pin-card-caption{font-size:12px;color:#8b949e;line-height:1.5;margin-bottom:6px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .pin-card-link{font-size:12px;color:#58a6ff;text-decoration:none}
+  .pin-card-link:hover{text-decoration:underline}
+  .pin-card-delete{background:none;border:none;color:#484f58;cursor:pointer;font-size:16px;padding:4px;line-height:1;flex-shrink:0}
+  .pin-card-delete:hover{color:#f85149}
+  .pin-idx{font-size:11px;font-weight:700;background:#1f6feb;color:#fff;border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+
+  .empty{text-align:center;padding:60px 20px;color:#484f58}
+  .empty p{margin-top:8px;font-size:13px}
+
+  /* Spinner */
+  .spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.2);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite;display:inline-block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* Toast */
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f6feb;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+
+  /* Export */
+  .export-btn{margin-left:auto;padding:5px 12px;background:#21262d;border:1px solid #30363d;border-radius:6px;color:#8b949e;font-size:12px;cursor:pointer}
+  .export-btn:hover{color:#e6edf3;background:#30363d}
+  .key-row{display:flex;align-items:center;gap:8px;padding:8px 20px;background:#0d1117;border-bottom:1px solid #21262d;flex-shrink:0}
+  .key-label{font-size:12px;color:#484f58;white-space:nowrap}
+  .key-input{flex:1;padding:5px 10px;border-radius:6px;border:1px solid #21262d;background:#161b22;color:#8b949e;font-size:12px;outline:none;font-family:monospace}
+  .key-input:focus{border-color:#1f6feb;color:#e6edf3}
+  .key-status{font-size:11px;white-space:nowrap}
+
+  /* Detail panel */
+  .detail-panel{position:fixed;right:0;top:0;bottom:0;width:380px;background:#0d1117;border-left:1px solid #21262d;z-index:1000;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s ease;box-shadow:-8px 0 32px rgba(0,0,0,.5)}
+  .detail-panel.open{transform:translateX(0)}
+  .detail-close{position:absolute;top:12px;right:14px;background:none;border:none;color:#484f58;font-size:20px;cursor:pointer;line-height:1;z-index:1}
+  .detail-close:hover{color:#e6edf3}
+  .detail-tabs{display:flex;border-bottom:1px solid #21262d;flex-shrink:0}
+  .detail-tab{flex:1;padding:10px 4px;font-size:12px;text-align:center;color:#484f58;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
+  .detail-tab.active{color:#58a6ff;border-bottom-color:#58a6ff}
+  .detail-tab:hover{color:#8b949e}
+  .detail-body{flex:1;overflow-y:auto;overflow-x:hidden}
+  .detail-section{padding:16px;display:none}
+  .detail-section.active{display:block}
+  .detail-place{font-size:16px;font-weight:700;color:#f0f6fc;padding:14px 16px 0}
+  .detail-embed{width:100%;height:420px;border:none;background:#161b22}
+  .detail-tip-block{background:#161b22;border-radius:8px;padding:14px;margin-bottom:10px;border-left:3px solid #1f6feb}
+  .detail-tip-block p{font-size:13px;color:#c9d1d9;line-height:1.7;margin:0}
+  .detail-links{display:flex;gap:10px;padding:14px 16px;flex-shrink:0;border-top:1px solid #21262d}
+  .detail-link{flex:1;padding:9px;border-radius:6px;border:1px solid #30363d;background:#161b22;color:#58a6ff;font-size:12px;text-align:center;text-decoration:none;cursor:pointer}
+  .detail-link:hover{background:#1f6feb;color:#fff;border-color:#1f6feb}
+
+  .history-entry{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:12px;margin-bottom:10px}
+  .history-date{font-size:11px;color:#484f58;margin-bottom:6px}
+  .history-restore{font-size:11px;color:#58a6ff;cursor:pointer;float:right}
+  .history-restore:hover{text-decoration:underline}
+  .history-text{font-size:12px;color:#8b949e;line-height:1.6}
+
+  /* Map pin popup — keep minimal, panel does the detail */
+  .leaflet-popup-content-wrapper{background:#161b22!important;border:1px solid #30363d!important;color:#e6edf3!important;border-radius:8px!important;box-shadow:0 4px 20px rgba(0,0,0,.5)!important}
+  .leaflet-popup-tip{background:#161b22!important}
+  .leaflet-popup-content{margin:10px 12px!important;font-size:13px!important}
+  .popup-place{font-weight:600;color:#f0f6fc;margin-bottom:6px}
+  .popup-open-btn{display:block;width:100%;padding:7px;border-radius:5px;background:#1f6feb;color:#fff;border:none;font-size:12px;cursor:pointer;text-align:center}
+  .popup-open-btn:hover{background:#388bfd}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🗺️ EU Itinerary</h1>
+  <button class="tab-btn active" onclick="switchView('map')" id="tab-map">Map</button>
+  <button class="tab-btn" onclick="switchView('list')" id="tab-list">List <span class="pin-count" id="pin-count">0</span></button>
+  <button class="export-btn" onclick="exportItinerary()">Export ↓</button>
+</div>
+
+<div class="boards-bar" id="boards-bar"></div>
+
+<div class="key-row">
+  <span class="key-label">🔑 Groq key</span>
+  <input class="key-input" id="groq-key" type="password" placeholder="Paste from console.groq.com (faster)" oninput="saveGroqKey(this.value)"/>
+  <span class="key-status" id="groq-key-status"></span>
+  <span class="key-label" style="margin-left:12px">Gemini key</span>
+  <input class="key-input" id="gemini-key" type="password" placeholder="Paste from aistudio.google.com (fallback)" oninput="saveKey(this.value)"/>
+  <span class="key-status" id="key-status"></span>
+</div>
+
+<div class="input-panel">
+  <div class="url-row">
+    <input class="url-input" id="url-input" placeholder="Paste Instagram reel or post URL…" onkeydown="if(event.key==='Enter')fetchReel()"/>
+    <button class="btn btn-primary" id="fetch-btn" onclick="fetchReel()">Add Reel</button>
+  </div>
+
+  <div class="preview-card" id="preview-card">
+    <iframe class="preview-embed" id="preview-embed" src="" scrolling="no" allowtransparency="true" frameborder="0"></iframe>
+    <div class="preview-info">
+      <div class="preview-hint" id="preview-hint">Paste the caption → Gemini finds the place 👇</div>
+      <textarea id="caption-input" placeholder="Paste the reel caption here…" oninput="onCaptionInput(this.value)" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#c9d1d9;font-size:12px;resize:none;height:56px;outline:none;font-family:inherit;line-height:1.5"></textarea>
+      <div class="location-row">
+        <button class="btn btn-primary" onclick="manualGemini()" style="white-space:nowrap">🤖 Find location</button>
+        <button class="btn btn-ghost" onclick="clearPreview()">✕</button>
+      </div>
+      <div class="location-row">
+        <input class="location-input" id="location-input" placeholder="Or type location manually…" oninput="debounceSearch(this.value)"/>
+        <button class="btn btn-primary" id="add-pin-btn" onclick="addPinFromInput()" style="white-space:nowrap;display:none">📌 Add to Map</button>
+      </div>
+      <div id="location-results" class="location-results" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<div class="list-view" id="list-view"></div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Detail panel -->
+<div class="detail-panel" id="detail-panel">
+  <button class="detail-close" onclick="closeDetail()">✕</button>
+  <div class="detail-place" id="detail-place"></div>
+  <div class="detail-tabs">
+    <div class="detail-tab active" onclick="switchDetailTab('reel',this)">📹 Reel</div>
+    <div class="detail-tab" onclick="switchDetailTab('todo',this)">✅ To Do</div>
+    <div class="detail-tab" onclick="switchDetailTab('tips',this)">💡 Pro Tips</div>
+    <div class="detail-tab" onclick="switchDetailTab('location',this)">📍 Location</div>
+    <div class="detail-tab" onclick="switchDetailTab('history',this)">🕐 History</div>
+  </div>
+  <div class="detail-body">
+    <div class="detail-section active" id="detail-reel">
+      <div id="reel-nav" style="display:none;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid #21262d;font-size:12px;color:#8b949e">
+        <button onclick="prevReel()" style="background:#21262d;border:1px solid #30363d;color:#e6edf3;padding:3px 10px;border-radius:4px;cursor:pointer">‹</button>
+        <span id="reel-counter"></span>
+        <button onclick="nextReel()" style="background:#21262d;border:1px solid #30363d;color:#e6edf3;padding:3px 10px;border-radius:4px;cursor:pointer">›</button>
+      </div>
+      <iframe class="detail-embed" id="detail-iframe" src="" scrolling="no" allowtransparency="true" frameborder="0"></iframe>
+    </div>
+    <div class="detail-section" id="detail-todo">
+      <div class="detail-tip-block" id="detail-todo-content"></div>
+    </div>
+    <div class="detail-section" id="detail-tips">
+      <div class="detail-tip-block" id="detail-tips-content"></div>
+    </div>
+    <div class="detail-section" id="detail-history" style="padding:16px;display:none">
+      <div id="detail-history-content"></div>
+    </div>
+    <div class="detail-section" id="detail-location">
+      <iframe id="detail-map-iframe" width="100%" height="300" style="border:none;border-radius:8px;margin-bottom:12px" src="" loading="lazy"></iframe>
+      <div id="detail-coords" style="font-size:12px;color:#484f58;padding:0 4px"></div>
+    </div>
+  </div>
+  <div class="detail-links">
+    <a class="detail-link" id="detail-gmaps" href="#" target="_blank">Google Maps</a>
+    <a class="detail-link" id="detail-reel-link" href="#" target="_blank">View Reel</a>
+    <button class="detail-link" id="detail-refetch-btn" onclick="refetchDetail()" style="cursor:pointer">🔄 Refetch</button>
+    <button class="detail-link" id="detail-delete-btn" onclick="deletePinFromDetail()" style="background:#21262d;color:#f85149;border-color:#f8514930;cursor:pointer">🗑 Remove</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let boards = [];        // [{id, name, pins:[]}]
+let activeBoardId = ''; // currently shown board
+let map, markersLayer;
+let pendingOembed = null;
+let searchTimer = null;
+
+// Active board's pins
+function pins() { return activeBoard()?.pins || []; }
+function activeBoard() { return boards.find(b => b.id === activeBoardId) || boards[0]; }
+
+// ── Init ───────────────────────────────────────────────────────────────────
+function init() {
+  loadBoards();
+  loadKey();
+  initMap();
+  renderBoards();
+  renderList();
+  updateCount();
+  listGroqModels();
+  checkShareHash();
+}
+
+function initMap() {
+  map = L.map('map', { zoomControl: true }).setView([48.5, 15.0], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors', maxZoom: 19
+  }).addTo(map);
+  markersLayer = L.markerClusterGroup({
+    maxClusterRadius: 50,
+    iconCreateFunction(cluster) {
+      const count = cluster.getChildCount();
+      // Get colors from child markers
+      const colors = cluster.getAllChildMarkers().map(m => m.options._pinColor).filter(Boolean);
+      const unique = [...new Set(colors)];
+      const bg = unique.length === 1 ? unique[0] : '#8b5cf6';
+      return L.divIcon({
+        className: '',
+        html: `<div style="background:${bg};color:#fff;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;border:2px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.6)">${count}</div>`,
+        iconSize: [34, 34],
+        iconAnchor: [17, 17],
+      });
+    }
+  }).addTo(map);
+  renderMapPins();
+}
+
+// ── Storage ────────────────────────────────────────────────────────────────
+function loadBoards() {
+  try {
+    const saved = localStorage.getItem('eu-boards-v1');
+    if (saved) {
+      const data = JSON.parse(saved);
+      boards = data.boards || [];
+      activeBoardId = data.activeBoardId || boards[0]?.id || '';
+    }
+  } catch(e) {}
+
+  // Migrate old flat pins
+  if (!boards.length) {
+    const oldPins = JSON.parse(localStorage.getItem('eu-itinerary-v1') || '[]');
+    boards = [{ id: uid(), name: 'My EU Trip', pins: oldPins }];
+    activeBoardId = boards[0].id;
+    saveBoards();
+  }
+}
+
+function saveBoards() {
+  try { localStorage.setItem('eu-boards-v1', JSON.stringify({ boards, activeBoardId })); } catch(e) {}
+}
+
+// alias used throughout code
+function savePins() { saveBoards(); }
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+
+// ── Boards UI ──────────────────────────────────────────────────────────────
+function renderBoards() {
+  const bar = document.getElementById('boards-bar');
+  bar.innerHTML = boards.map(b => `
+    <div class="board-chip ${b.id === activeBoardId ? 'active' : ''}" onclick="switchBoard('${b.id}')">
+      <span ondblclick="renameBoard('${b.id}',this)" title="Double-click to rename">${escapeHtml(b.name)}</span>
+      <span class="board-chip-del" onclick="event.stopPropagation();deleteBoard('${b.id}')" title="Delete board">✕</span>
+    </div>
+  `).join('') + `<button class="board-add" onclick="addBoard()">+ New Board</button>`;
+}
+
+function switchBoard(id) {
+  activeBoardId = id;
+  saveBoards();
+  renderBoards();
+  renderMapPins();
+  renderList();
+  updateCount();
+  closeDetail();
+}
+
+function addBoard() {
+  const name = prompt('Board name:');
+  if (!name?.trim()) return;
+  const b = { id: uid(), name: name.trim(), pins: [] };
+  boards.push(b);
+  switchBoard(b.id);
+}
+
+function deleteBoard(id) {
+  if (boards.length === 1) { showToast('Cannot delete the last board'); return; }
+  if (!confirm(`Delete board "${boards.find(b=>b.id===id)?.name}"?`)) return;
+  boards = boards.filter(b => b.id !== id);
+  if (activeBoardId === id) activeBoardId = boards[0].id;
+  saveBoards();
+  renderBoards();
+  renderMapPins();
+  renderList();
+  updateCount();
+}
+
+function renameBoard(id, el) {
+  const b = boards.find(b => b.id === id);
+  if (!b) return;
+  const name = prompt('Rename board:', b.name);
+  if (!name?.trim()) return;
+  b.name = name.trim();
+  saveBoards();
+  renderBoards();
+}
+
+// ── Fetch reel ─────────────────────────────────────────────────────────────
+function extractShortcode(url) {
+  const m = url.match(/instagram\.com\/(?:p|reel|tv)\/([A-Za-z0-9_-]+)/);
+  return m ? m[1] : null;
+}
+
+const WORKER_URL = 'https://damp-heart-b608.youwantmycontacts.workers.dev';
+
+async function fetchReel() {
+  const url = document.getElementById('url-input').value.trim();
+  if (!url) return;
+
+  const shortcode = extractShortcode(url);
+  if (!shortcode) { showToast('Paste a full Instagram reel or post URL'); return; }
+
+  const btn = document.getElementById('fetch-btn');
+  btn.innerHTML = '<span class="spinner"></span>';
+  btn.disabled = true;
+
+  pendingOembed = { url, shortcode, caption: '', thumbnail: '' };
+
+  // Show embed immediately
+  document.getElementById('preview-embed').src = `https://www.instagram.com/p/${shortcode}/embed/`;
+  document.getElementById('preview-card').classList.add('show');
+  document.getElementById('caption-input').value = '';
+  document.getElementById('location-input').value = '';
+  document.getElementById('location-results').style.display = 'none';
+  document.getElementById('preview-hint').textContent = '⏳ Fetching caption…';
+
+  try {
+    const res = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(url)}`);
+    const data = await res.json();
+
+    if (data.caption) {
+      pendingOembed.caption   = data.caption;
+      pendingOembed.thumbnail = data.thumbnail || '';
+      document.getElementById('caption-input').value = data.caption;
+      document.getElementById('preview-hint').textContent = `📝 "${data.caption.slice(0, 70)}${data.caption.length > 70 ? '…' : ''}"`;
+      // Send to Gemini automatically
+      await runGemini(data.caption);
+    } else {
+      document.getElementById('preview-hint').textContent = 'Could not read caption — paste it manually below';
+      document.getElementById('caption-input').focus();
+    }
+  } catch(e) {
+    document.getElementById('preview-hint').textContent = 'Worker error — paste caption manually';
+    document.getElementById('caption-input').focus();
+  }
+
+  btn.textContent = 'Add Reel';
+  btn.disabled = false;
+}
+
+// ── Location extraction ────────────────────────────────────────────────────
+function extractLocation(caption) {
+  // 📍 marker
+  let m = caption.match(/📍\s*([^\n#,|]+)/);
+  if (m) return m[1].trim();
+
+  // "in/at/of/from City" — only match Title Case words, no greedy whitespace
+  m = caption.match(/\b(?:in|at|of|from|visiting)\s+([A-Z][a-zA-ZÀ-ž\-]+(?:\s+[A-Z][a-zA-ZÀ-ž\-]+)*)/);
+  if (m) return m[1].trim().slice(0, 40);
+
+  // Location hashtags — country/city names
+  const knownCountries = /\b(france|italy|spain|germany|portugal|greece|netherlands|austria|switzerland|croatia|czechia|poland|hungary|sweden|norway|denmark|finland|belgium|ireland|scotland|england|uk|paris|rome|barcelona|madrid|lisbon|athens|amsterdam|vienna|berlin|prague|budapest|zurich|copenhagen|stockholm|oslo|dublin|brussels)\b/i;
+  m = caption.match(knownCountries);
+  if (m) return m[1];
+
+  // First 2 hashtags
+  const tags = (caption.match(/#([A-Za-zÀ-ž]+)/g) || []).slice(0, 2).map(t => t.slice(1));
+  return tags.join(' ') || '';
+}
+
+// ── Nominatim search ───────────────────────────────────────────────────────
+function debounceSearch(val) {
+  clearTimeout(searchTimer);
+  if (!val.trim()) { hideResults(); return; }
+  searchTimer = setTimeout(() => searchLocation(val), 400);
+}
+
+// Photon is much better for POI/venue search than Nominatim
+async function photonFetch(q) {
+  const res = await fetch(
+    `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lang=en`
+  );
+  const data = await res.json();
+  // Normalize to same shape renderLocationResults expects
+  return (data.features || []).map(f => ({
+    lat: f.geometry.coordinates[1],
+    lon: f.geometry.coordinates[0],
+    display_name: [f.properties.name, f.properties.street, f.properties.city, f.properties.country].filter(Boolean).join(', '),
+    name: f.properties.name,
+  }));
+}
+
+async function nominatimFetch(q) {
+  const res = await fetch(
+    `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=5&addressdetails=1`,
+    { headers: { 'Accept-Language': 'en' } }
+  );
+  return res.json();
+}
+
+async function searchLocation(query) {
+  if (!query.trim()) return;
+  console.log('Searching location:', query);
+  try {
+    // Photon first — much better for named venues
+    let results = await photonFetch(query);
+
+    // Fallback to Nominatim if Photon returns nothing
+    if (!results.length) {
+      results = await nominatimFetch(query);
+    }
+
+    // Fallback: simplified query (drop venue, keep city)
+    if (!results.length && query.includes(',')) {
+      const city = query.split(',').pop().trim();
+      results = await photonFetch(city);
+    }
+
+    renderLocationResults(results);
+  } catch(e) { console.error('Search error:', e); }
+}
+
+function renderLocationResults(results) {
+  const el = document.getElementById('location-results');
+  if (!results.length) { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  el.innerHTML = results.map(r => {
+    return `<div class="location-result" onclick="pickLocation(${r.lat},${r.lon},'${escapeAttr(r.display_name)}')">
+      <strong>${escapeHtml(r.display_name.split(',')[0])}</strong>
+      ${escapeHtml(r.display_name.split(',').slice(1,3).join(','))}
+    </div>`;
+  }).join('');
+  // Show Add to Map button once results are available
+  document.getElementById('add-pin-btn').style.display = 'block';
+  // Store results for addPinFromInput
+  window._lastLocationResults = results;
+}
+
+function hideResults() {
+  document.getElementById('location-results').style.display = 'none';
+}
+
+function pickLocation(lat, lng, displayName) {
+  if (!pendingOembed) return;
+  const shortName = displayName.split(',').slice(0,2).join(',').trim();
+  addPin(parseFloat(lat), parseFloat(lng), shortName);
+}
+
+async function addPinFromInput() {
+  const results = window._lastLocationResults;
+  if (results && results.length > 0) {
+    // Use top result
+    const r = results[0];
+    pickLocation(r.lat, r.lon, r.display_name);
+  } else {
+    // Try searching current input text
+    const q = document.getElementById('location-input').value.trim();
+    if (!q) return;
+    document.getElementById('add-pin-btn').textContent = '⏳';
+    await searchLocation(q);
+    const fresh = window._lastLocationResults;
+    if (fresh && fresh.length > 0) {
+      pickLocation(fresh[0].lat, fresh[0].lon, fresh[0].display_name);
+    } else {
+      showToast('Location not found — pick from dropdown');
+    }
+    document.getElementById('add-pin-btn').textContent = '📌 Add to Map';
+  }
+}
+
+// ── Add pin ────────────────────────────────────────────────────────────────
+function distanceMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function addPin(lat, lng, placeName) {
+  const reel = {
+    url:       pendingOembed.url,
+    caption:   pendingOembed.caption   || '',
+    thumbnail: pendingOembed.thumbnail || '',
+    todo:      pendingOembed.tip       || '',
+    tips:      pendingOembed.tips      || '',
+    addedAt:   new Date().toISOString(),
+  };
+
+  // Check if a pin already exists within 200m — merge reels into it
+  const nearby = pins().find(p => distanceMeters(p.lat, p.lng, lat, lng) < 200);
+  if (nearby) {
+    if (!nearby.reels) {
+      // Migrate old single-reel pin
+      nearby.reels = [{ url: nearby.url, caption: nearby.caption, thumbnail: nearby.thumbnail, todo: nearby.tip, tips: nearby.tips, addedAt: nearby.savedAt }];
+    }
+    // Avoid duplicate reel
+    if (!nearby.reels.find(r => r.url === reel.url)) {
+      nearby.reels.push(reel);
+      savePins();
+      renderMapPins();
+      renderList();
+      clearPreview();
+      showToast(`🔗 Reel added to existing pin: ${nearby.placeName}`);
+      openDetail(nearby.id);
+    } else {
+      showToast('This reel is already saved here');
+    }
+    return;
+  }
+
+  // New location
+  const pin = {
+    id: Date.now().toString(),
+    placeName, lat, lng,
+    savedAt: new Date().toISOString(),
+    // legacy fields (kept for history/refetch compat)
+    url: reel.url, caption: reel.caption, thumbnail: reel.thumbnail,
+    tip: reel.todo, tips: reel.tips,
+    reels: [reel],
+  };
+
+  activeBoard().pins.push(pin);
+  savePins();
+  renderMapPins();
+  renderList();
+  updateCount();
+  clearPreview();
+
+  map.setView([lat, lng], 9);
+  showToast(`📍 ${placeName} added to "${activeBoard().name}"`);
+  document.getElementById('url-input').value = '';
+}
+
+function clearPreview() {
+  pendingOembed = null;
+  window._lastLocationResults = null;
+  document.getElementById('preview-card').classList.remove('show');
+  document.getElementById('location-results').style.display = 'none';
+  document.getElementById('location-input').value = '';
+  document.getElementById('caption-input').value = '';
+  document.getElementById('add-pin-btn').style.display = 'none';
+  document.getElementById('add-pin-btn').textContent = '📌 Add to Map';
+}
+
+// ── Map pins ───────────────────────────────────────────────────────────────
+function sourceColor(url) {
+  if (!url) return '#1f6feb';
+  if (/instagram\.com|instagr\.am/.test(url)) return '#E1306C';
+  if (/youtube\.com|youtu\.be/.test(url))      return '#FF0000';
+  if (/reddit\.com/.test(url))                 return '#FF4500';
+  if (/tiktok\.com/.test(url))                 return '#010101';
+  if (/twitter\.com|x\.com/.test(url))         return '#1DA1F2';
+  return '#1f6feb';
+}
+
+function pinColor(pin) {
+  const urls = (pin.reels || [{ url: pin.url }]).map(r => r.url);
+  // If all reels from same source, use that color
+  const colors = [...new Set(urls.map(sourceColor))];
+  return colors.length === 1 ? colors[0] : '#8b5cf6'; // purple = mixed sources
+}
+
+function renderMapPins() {
+  if (!markersLayer) return;
+  markersLayer.clearLayers();
+
+  pins().forEach((pin, i) => {
+    const color = pinColor(pin);
+    const icon = L.divIcon({
+      className: '',
+      html: `<div style="background:${color};color:#fff;border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.5)">${i+1}</div>`,
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+    });
+
+    const marker = L.marker([pin.lat, pin.lng], { icon, _pinColor: color })
+      .bindPopup(`
+        <div style="width:180px">
+          <div class="popup-place">${escapeHtml(pin.placeName)}</div>
+          <button class="popup-open-btn" onclick="openDetail('${pin.id}')">View details →</button>
+        </div>
+      `)
+      .addTo(markersLayer);
+  });
+}
+
+function openDetail(pinId) {
+  const pin = pins().find(p => p.id === pinId);
+  if (!pin) return;
+
+  document.getElementById('detail-place').textContent = pin.placeName;
+  // Set up reel navigator
+  const reelList = pin.reels || [{ url: pin.url }];
+  document.getElementById('detail-panel').dataset.reelIdx = '0';
+  const nav = document.getElementById('reel-nav');
+  nav.style.display = reelList.length > 1 ? 'flex' : 'none';
+  updateReelDisplay(pin, 0);
+
+  document.getElementById('detail-gmaps').href = `https://www.google.com/maps?q=${pin.lat},${pin.lng}`;
+  document.getElementById('detail-coords').textContent = `${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}`;
+
+  // Build per-reel todo + tips
+  const reels = pin.reels || [{ url: pin.url, todo: pin.tip, tips: pin.tips }];
+
+  function reelAttrib(r, i) {
+    const short = r.url ? r.url.replace(/.*instagram\.com\//, '').replace(/\/$/, '') : `Reel ${i+1}`;
+    return `<div style="font-size:11px;color:#1f6feb;margin-bottom:4px;cursor:pointer" onclick="switchToReel(${i})">🎥 Reel ${i+1}: <span style="color:#484f58">${escapeHtml(short.slice(0,40))}</span></div>`;
+  }
+
+  const todoHtml = reels.filter(r => r.todo).map((r, i) =>
+    `<div style="margin-bottom:14px">${reelAttrib(r, i)}<p>${escapeHtml(r.todo)}</p></div>`
+  ).join('') || '<p style="color:#484f58">No activity details yet.</p>';
+
+  const tipsHtml = reels.filter(r => r.tips).map((r, i) =>
+    `<div style="margin-bottom:14px">${reelAttrib(r, i)}<p>${escapeHtml(r.tips)}</p></div>`
+  ).join('') || '<p style="color:#484f58">No pro tips extracted yet.</p>';
+
+  document.getElementById('detail-todo-content').innerHTML = todoHtml;
+  document.getElementById('detail-tips-content').innerHTML = tipsHtml;
+
+  // Google Maps embed
+  document.getElementById('detail-map-iframe').src = `https://www.google.com/maps?q=${pin.lat},${pin.lng}&output=embed`;
+
+  renderHistory(pin);
+
+  // Switch to reel tab
+  switchDetailTab('reel', document.querySelector('.detail-tab'));
+  document.getElementById('detail-panel').classList.add('open');
+  document.getElementById('detail-panel').dataset.pinId = pinId;
+}
+
+function updateReelDisplay(pin, idx) {
+  const reelList = pin.reels || [{ url: pin.url }];
+  const r = reelList[idx];
+  if (!r) return;
+  const shortcode = r.url?.match(/(?:p|reel)\/([A-Za-z0-9_-]+)/)?.[1] || '';
+  document.getElementById('detail-iframe').src = shortcode
+    ? `https://www.instagram.com/p/${shortcode}/embed/` : '';
+  document.getElementById('detail-reel-link').href = r.url || '#';
+  document.getElementById('reel-counter').textContent = `Reel ${idx + 1} of ${reelList.length}`;
+  document.getElementById('detail-panel').dataset.reelIdx = idx;
+}
+
+function switchToReel(idx) {
+  const id = document.getElementById('detail-panel').dataset.pinId;
+  const pin = pins().find(p => p.id === id);
+  if (!pin) return;
+  updateReelDisplay(pin, idx);
+  switchDetailTab('reel', document.querySelector('.detail-tab'));
+}
+
+function prevReel() {
+  const id = document.getElementById('detail-panel').dataset.pinId;
+  const pin = pins().find(p => p.id === id);
+  if (!pin) return;
+  const reelList = pin.reels || [];
+  const idx = Math.max(0, parseInt(document.getElementById('detail-panel').dataset.reelIdx || '0') - 1);
+  updateReelDisplay(pin, idx);
+}
+
+function nextReel() {
+  const id = document.getElementById('detail-panel').dataset.pinId;
+  const pin = pins().find(p => p.id === id);
+  if (!pin) return;
+  const reelList = pin.reels || [];
+  const idx = Math.min(reelList.length - 1, parseInt(document.getElementById('detail-panel').dataset.reelIdx || '0') + 1);
+  updateReelDisplay(pin, idx);
+}
+
+function deletePinFromDetail() {
+  const id = document.getElementById('detail-panel').dataset.pinId;
+  if (!id) return;
+  deletePin(id);
+  closeDetail();
+  showToast('Location removed');
+}
+
+async function refetchDetail() {
+  const id = document.getElementById('detail-panel').dataset.pinId;
+  const pin = pins().find(p => p.id === id);
+  if (!pin) return;
+
+  const btn = document.getElementById('detail-refetch-btn');
+  btn.textContent = '⏳ Fetching…';
+  btn.disabled = true;
+
+  try {
+    // Fetch fresh caption from Worker
+    const res = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(pin.url)}`);
+    const data = await res.json();
+    const caption = data.caption || '';
+
+    if (!caption) { showToast('Could not fetch caption'); return; }
+
+    // Save current version to history before overwriting
+    if (!pin.history) pin.history = [];
+    pin.history.unshift({
+      tip: pin.tip, tips: pin.tips,
+      fetchedAt: new Date().toISOString()
+    });
+
+    // Run Groq with fresh caption
+    pendingOembed = { url: pin.url, tip: '', tips: '' };
+    const clean = cleanCaption(caption);
+    await runGroqDirect(clean);
+
+    // Update pin
+    pin.tip  = pendingOembed.tip  || pin.tip;
+    pin.tips = pendingOembed.tips || pin.tips;
+    savePins();
+
+    // Refresh detail panel content
+    openDetail(id);
+    showToast('✓ Refetched and saved');
+  } catch(e) {
+    showToast('Refetch failed: ' + e.message);
+  }
+
+  btn.textContent = '🔄 Refetch';
+  btn.disabled = false;
+}
+
+async function runGroqDirect(clean) {
+  const key = (localStorage.getItem('groq-key') || '').trim();
+  if (!key) return;
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+    body: JSON.stringify({
+      model: 'qwen/qwen3.8-27b',
+      messages: [{ role: 'user', content:
+        `From this Instagram caption extract three things. Reply with valid JSON only, no markdown.
+1. "place": most specific searchable landmark + city
+2. "todo": 3-4 sentences on what to do and see based on the caption
+3. "tips": 2-3 practical pro tips (cost, access, directions)
+
+Caption: ${clean}
+
+JSON:`
+      }],
+      max_tokens: 300, temperature: 0
+    })
+  });
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content?.trim() || '';
+  try {
+    const jsonStr = text.match(/\{[\s\S]*\}/)?.[0] || text;
+    const parsed = JSON.parse(jsonStr);
+    if (pendingOembed) { pendingOembed.tip = parsed.todo || ''; pendingOembed.tips = parsed.tips || ''; }
+  } catch(e) {}
+}
+
+function renderHistory(pin) {
+  const el = document.getElementById('detail-history-content');
+  if (!pin.history || !pin.history.length) {
+    el.innerHTML = '<p style="color:#484f58;font-size:13px">No history yet — use Refetch to add versions.</p>';
+    return;
+  }
+  el.innerHTML = pin.history.map((h, i) => `
+    <div class="history-entry">
+      <div class="history-date">
+        Version ${pin.history.length - i} · ${new Date(h.fetchedAt).toLocaleString()}
+        <span class="history-restore" onclick="restoreHistory('${pin.id}',${i})">Restore</span>
+      </div>
+      <div class="history-text"><b>To Do:</b> ${escapeHtml((h.tip||'').slice(0,120))}…</div>
+      <div class="history-text" style="margin-top:4px"><b>Tips:</b> ${escapeHtml((h.tips||'').slice(0,100))}…</div>
+    </div>
+  `).join('');
+}
+
+function restoreHistory(pinId, idx) {
+  const pin = pins().find(p => p.id === pinId);
+  if (!pin || !pin.history[idx]) return;
+  const h = pin.history[idx];
+  // Save current as history entry
+  pin.history.unshift({ tip: pin.tip, tips: pin.tips, fetchedAt: new Date().toISOString() });
+  pin.tip  = h.tip;
+  pin.tips = h.tips;
+  pin.history.splice(idx + 1, 1); // remove restored entry
+  savePins();
+  openDetail(pinId);
+  showToast('Version restored');
+}
+
+function closeDetail() {
+  document.getElementById('detail-panel').classList.remove('open');
+  document.getElementById('detail-iframe').src = '';
+}
+
+function switchDetailTab(tab, el) {
+  document.querySelectorAll('.detail-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.detail-section').forEach(s => s.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('detail-' + tab).classList.add('active');
+}
+
+// ── List view ──────────────────────────────────────────────────────────────
+function renderList() {
+  const el = document.getElementById('list-view');
+  if (!pins().length) {
+    el.innerHTML = `<div class="empty">🗺️<p>No places yet — paste a reel URL above to get started</p></div>`;
+    return;
+  }
+  el.innerHTML = pins().map((pin, i) => {
+    const color = pinColor(pin);
+    const reelList = pin.reels || [{ url: pin.url }];
+    const sourceName = url => {
+      if (/instagram\.com|instagr\.am/.test(url)) return 'Instagram';
+      if (/youtube\.com|youtu\.be/.test(url))      return 'YouTube';
+      if (/reddit\.com/.test(url))                 return 'Reddit';
+      if (/tiktok\.com/.test(url))                 return 'TikTok';
+      return 'Web';
+    };
+    const sources = [...new Set(reelList.map(r => sourceName(r.url || '')))].join(' · ');
+    const thumb = reelList.find(r => r.thumbnail)?.thumbnail || pin.thumbnail;
+    const todo = reelList[0]?.todo || pin.tip || '';
+    return `
+    <div class="pin-card" onclick="openDetail('${pin.id}')" style="cursor:pointer">
+      <div class="pin-idx" style="background:${color}">${i+1}</div>
+      ${thumb ? `<img class="pin-card-thumb" src="${thumb}" alt="">` : '<div class="pin-card-thumb"></div>'}
+      <div class="pin-card-info">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+          <div class="pin-card-place">${escapeHtml(pin.placeName)}</div>
+          <span style="font-size:10px;padding:1px 6px;border-radius:10px;background:${color}22;color:${color};border:1px solid ${color}44;white-space:nowrap">${sources}</span>
+          ${reelList.length > 1 ? `<span style="font-size:10px;color:#8b949e">${reelList.length} reels</span>` : ''}
+        </div>
+        ${todo ? `<div class="pin-card-caption" style="color:#8db4f0;font-style:italic;-webkit-line-clamp:2;line-height:1.6">💡 ${escapeHtml(todo.slice(0,120))}…</div>` : ''}
+      </div>
+      <button class="pin-card-delete" onclick="event.stopPropagation();deletePin('${pin.id}')" title="Remove">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function deletePin(id) {
+  const b = activeBoard();
+  b.pins = b.pins.filter(p => p.id !== id);
+  savePins();
+  renderMapPins();
+  renderList();
+  updateCount();
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────────
+function switchView(view) {
+  document.getElementById('map').style.display = view === 'map' ? 'block' : 'none';
+  document.getElementById('list-view').classList.toggle('show', view === 'list');
+  document.getElementById('tab-map').classList.toggle('active', view === 'map');
+  document.getElementById('tab-list').classList.toggle('active', view === 'list');
+  if (view === 'map') map.invalidateSize();
+}
+
+function updateCount() {
+  document.getElementById('pin-count').textContent = pins().length;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escapeAttr(s) {
+  return String(s).replace(/'/g,"\\'");
+}
+
+function exportItinerary() {
+  if (!pins().length) { showToast('No places to export yet'); return; }
+  const lines = [activeBoard().name, '='.repeat(40), ''];
+  pins().forEach((p, i) => {
+    lines.push(`${i+1}. ${p.placeName}`);
+    lines.push(`   ${p.caption.slice(0,120)}`);
+    lines.push(`   ${p.url}`);
+    lines.push('');
+  });
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'eu-itinerary.txt';
+  a.click();
+}
+
+// ── Caption → Gemini → location ────────────────────────────────────────────
+let captionTimer = null;
+function onCaptionInput(val) {
+  if (pendingOembed) pendingOembed.caption = val;
+  clearTimeout(captionTimer);
+  if (!val.trim()) return;
+  const geminiKey = (localStorage.getItem('gemini-key') || '').trim();
+  if (geminiKey) {
+    document.getElementById('preview-hint').textContent = '🤖 Gemini reading caption…';
+    captionTimer = setTimeout(() => runGemini(val), 800);
+  } else {
+    // fallback: regex
+    const loc = extractLocation(val);
+    if (loc) { document.getElementById('location-input').value = loc; searchLocation(loc); }
+  }
+}
+
+function cleanCaption(raw) {
+  // Decode HTML entities
+  const txt = raw
+    .replace(/&#x[0-9a-f]+;/gi, ' ')   // emoji hex entities → space
+    .replace(/&#[0-9]+;/g, ' ')          // numeric entities → space
+    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&gt;/g, '>').replace(/&lt;/g, '<');
+  // Strip the "11K likes, 89 comments - username on Date:" prefix
+  const quoteStart = txt.indexOf('"');
+  const cleaned = quoteStart > 0 ? txt.slice(quoteStart + 1) : txt;
+  return cleaned.replace(/\s+/g, ' ').trim().slice(0, 800);
+}
+
+async function groqExtractLocation(caption) {
+  const key = (localStorage.getItem('groq-key') || '').trim();
+  if (!key || !caption) return '';
+  const clean = cleanCaption(caption);
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+    body: JSON.stringify({
+      model: 'qwen/qwen3.8-27b',
+      messages: [{ role: 'user', content:
+        `From this Instagram caption extract three things. Reply with valid JSON only, no markdown, no explanation.
+1. "place": most specific searchable landmark + city (e.g. "Galeries Lafayette Haussmann, Paris")
+2. "todo": 3-4 sentences on exactly what to do and see at this location based on the caption
+3. "tips": 2-3 practical pro tips from the caption (cost, access, directions, what to avoid)
+
+Caption: ${clean}
+
+JSON:`
+      }],
+      max_tokens: 300, temperature: 0
+    })
+  });
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content?.trim() || '';
+  console.log('Groq raw:', text || data?.error);
+  try {
+    // Extract JSON even if Groq wraps it in markdown
+    const jsonStr = text.match(/\{[\s\S]*\}/)?.[0] || text;
+    const parsed = JSON.parse(jsonStr);
+    console.log('Groq parsed — place:', parsed.place, '| todo:', parsed.todo, '| tips:', parsed.tips);
+    if (pendingOembed) {
+      pendingOembed.tip  = parsed.todo || parsed.tip || '';
+      pendingOembed.tips = parsed.tips || '';
+    }
+    return parsed.place || '';
+  } catch(e) {
+    console.log('Groq JSON parse failed, using raw text');
+    return text;
+  }
+}
+
+async function runGemini(caption) {
+  const groqKey = (localStorage.getItem('groq-key') || '').trim();
+  const geminiKey = (localStorage.getItem('gemini-key') || '').trim();
+
+  if (!groqKey && !geminiKey) {
+    document.getElementById('preview-hint').textContent = '⚠️ Add a Groq or Gemini key at top to auto-detect location';
+    return;
+  }
+
+  document.getElementById('preview-hint').textContent = '🤖 Detecting location…';
+  try {
+    let loc = '';
+    if (groqKey) loc = await groqExtractLocation(caption);
+    if (!loc && geminiKey) loc = await geminiExtractLocation(caption);
+    if (!loc) loc = extractLocation(caption); // regex fallback
+
+    if (loc) {
+      document.getElementById('location-input').value = loc;
+      document.getElementById('preview-hint').textContent = `📍 Found: ${loc}`;
+      document.getElementById('add-pin-btn').style.display = 'block';
+      searchLocation(loc);
+    } else {
+      document.getElementById('preview-hint').textContent = 'No location found — type it below';
+    }
+  } catch(e) {
+    document.getElementById('preview-hint').textContent = `Error: ${e.message}`;
+  }
+}
+
+function manualGemini() {
+  const caption = document.getElementById('caption-input').value.trim();
+  if (caption) runGemini(caption);
+}
+
+async function listGroqModels() {
+  const key = (localStorage.getItem('groq-key') || '').trim();
+  if (!key) { console.log('No Groq key'); return; }
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { 'Authorization': `Bearer ${key}` }
+    });
+    const data = await res.json();
+    console.log('Groq models available:', JSON.stringify(data.data?.map(m => m.id)));
+  } catch(e) {
+    console.log('Groq models error:', e.message);
+  }
+}
+
+// ── Gemini key ─────────────────────────────────────────────────────────────
+function saveKey(val) {
+  try { localStorage.setItem('gemini-key', val.trim()); } catch(e) {}
+  document.getElementById('key-status').textContent = val.trim() ? '✓' : '';
+  document.getElementById('key-status').style.color = '#3fb950';
+}
+
+function saveGroqKey(val) {
+  try { localStorage.setItem('groq-key', val.trim()); } catch(e) {}
+  document.getElementById('groq-key-status').textContent = val.trim() ? '✓' : '';
+  document.getElementById('groq-key-status').style.color = '#3fb950';
+}
+
+function loadKey() {
+  const k = localStorage.getItem('gemini-key') || '';
+  if (k) { document.getElementById('gemini-key').value = k; document.getElementById('key-status').textContent = '✓'; document.getElementById('key-status').style.color = '#3fb950'; }
+  const g = localStorage.getItem('groq-key') || '';
+  if (g) { document.getElementById('groq-key').value = g; document.getElementById('groq-key-status').textContent = '✓'; document.getElementById('groq-key-status').style.color = '#3fb950'; }
+}
+
+async function geminiExtractLocation(caption) {
+  const key = (localStorage.getItem('gemini-key') || '').trim();
+  if (!key || !caption) return '';
+
+  const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'];
+  const body = JSON.stringify({
+    contents: [{ parts: [{ text:
+      `Extract the most specific place name (city, landmark, region, country) from this Instagram caption.\nReturn ONLY the place name, nothing else. If no location found, return empty string.\n\nCaption: ${caption}`
+    }]}],
+    generationConfig: { maxOutputTokens: 50, temperature: 0 }
+  });
+
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }
+      );
+      const data = await res.json();
+      console.log(`Gemini [${model}] attempt ${attempt+1}:`, data?.error?.status || 'OK');
+      if (data?.candidates?.[0]?.content?.parts?.[0]?.text) {
+        return data.candidates[0].content.parts[0].text.trim();
+      }
+      if (data?.error?.status === 'UNAVAILABLE') {
+        await new Promise(r => setTimeout(r, 2000)); // wait 2s and retry
+      } else {
+        break; // different error, try next model
+      }
+    }
+  }
+  return '';
+}
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+window.onload = init;
+
+// ── PWA Service Worker + Share Target ─────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').then(reg => {
+    console.log('SW registered');
+  });
+
+  // Listen for shared URL posted from SW (app was already open)
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data?.type === 'SHARE_URL') handleSharedUrl(e.data.url);
+  });
+}
+
+// Handle shared URL from hash (app was closed when share happened)
+function checkShareHash() {
+  const hash = window.location.hash;
+  if (hash.startsWith('#share=')) {
+    const url = decodeURIComponent(hash.slice(7));
+    window.history.replaceState(null, '', window.location.pathname);
+    if (url) handleSharedUrl(url);
+  }
+}
+
+function handleSharedUrl(url) {
+  if (!url) return;
+  const input = document.getElementById('url-input');
+  if (input) {
+    input.value = url;
+    setTimeout(() => fetchReel(), 300);
+  }
+  showToast('📲 Reel received — extracting location…');
+}
+
+// ── Clipboard auto-detect on app focus ────────────────────────────────────
+async function checkClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text) return;
+    const isReelUrl = /instagram\.com\/(p|reel|tv)\/|youtube\.com\/shorts\/|youtu\.be\/|reddit\.com\/r\//i.test(text);
+    if (!isReelUrl) return;
+    const input = document.getElementById('url-input');
+    if (input && input.value === text) return; // already there
+    // Show a toast nudge instead of auto-filling (less jarring)
+    showClipboardNudge(text);
+  } catch(e) {} // permission denied — ignore silently
+}
+
+function showClipboardNudge(url) {
+  // Remove existing nudge
+  document.getElementById('clipboard-nudge')?.remove();
+  const el = document.createElement('div');
+  el.id = 'clipboard-nudge';
+  el.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#1f6feb;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:9999;display:flex;align-items:center;gap:10px;box-shadow:0 4px 16px rgba(0,0,0,.4);white-space:nowrap';
+  el.innerHTML = `📋 Reel copied — <strong style="cursor:pointer;text-decoration:underline" onclick="useClipboardUrl('${url.replace(/'/g,"\\'")}')">Add to map?</strong> <span style="cursor:pointer;opacity:.7" onclick="this.parentElement.remove()">✕</span>`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 8000);
+}
+
+function useClipboardUrl(url) {
+  document.getElementById('clipboard-nudge')?.remove();
+  document.getElementById('url-input').value = url;
+  fetchReel();
+}
+
+// Check clipboard when app comes back into focus
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkClipboard();
+});
+</script>
+</body>
+</html>
