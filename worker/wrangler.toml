@@ -1,7 +1,7 @@
-name = "damp-heart-b608"
+name = "pinfeed-worker"
 main = "worker.js"
-compatibility_date = "2024-01-01"
+compatibility_date = "2025-02-04"
 
 [[kv_namespaces]]
 binding = "REELMAP"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "5379d783166e4c25ba879d188a64290e"
