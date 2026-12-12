@@ -22,7 +22,8 @@
     --accent:#f43f5e;--accent2:#fb923c;--accent-bg:#f43f5e18;
     --r:12px;--r-sm:8px;--r-xs:6px;--r-full:999px;
   }
-  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden;font-size:14px}
+  html{overflow:hidden;height:100%}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);height:100%;display:flex;flex-direction:column;overflow:hidden;font-size:14px}
 
   /* ── Topbar ── */
   .topbar{height:52px;padding:0 16px;display:flex;align-items:center;gap:10px;flex-shrink:0;border-bottom:1px solid var(--border);background:rgba(10,10,10,.96);backdrop-filter:blur(12px);position:relative;z-index:10}
@@ -1189,7 +1190,7 @@ function showToast(msg) {
   if (!t) {
     t = document.createElement('div');
     t.id = 'pf-toast';
-    document.body.appendChild(t);
+    document.documentElement.appendChild(t);
   }
   t.textContent = msg;
   Object.assign(t.style, {
