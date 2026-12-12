@@ -1423,25 +1423,41 @@ async function geminiExtractLocation(caption) {
 // ── Boot ───────────────────────────────────────────────────────────────────
 // ── Add sheet ──────────────────────────────────────────────────────────────
 function openAddSheet() {
-  document.getElementById('add-sheet').classList.add('show');
-  document.getElementById('add-sheet-overlay').classList.add('show');
+  const sheet = document.getElementById('add-sheet');
+  const overlay = document.getElementById('add-sheet-overlay');
+  sheet.style.transform = 'translateY(0)';
+  overlay.style.opacity = '1';
+  overlay.style.pointerEvents = 'all';
   setTimeout(() => document.getElementById('url-input')?.focus(), 300);
 }
 
 function closeAddSheet() {
-  document.getElementById('add-sheet').classList.remove('show');
-  document.getElementById('add-sheet-overlay').classList.remove('show');
+  const sheet = document.getElementById('add-sheet');
+  const overlay = document.getElementById('add-sheet-overlay');
+  sheet.style.transform = 'translateY(100%)';
+  overlay.style.opacity = '0';
+  overlay.style.pointerEvents = 'none';
 }
 
 // ── Settings modal ─────────────────────────────────────────────────────────
 function openSettings() {
-  document.getElementById('settings-modal').classList.add('show');
-  document.getElementById('settings-overlay').classList.add('show');
+  const modal = document.getElementById('settings-modal');
+  const overlay = document.getElementById('settings-overlay');
+  modal.style.opacity = '1';
+  modal.style.pointerEvents = 'all';
+  modal.style.transform = 'translate(-50%,-50%)';
+  overlay.style.opacity = '1';
+  overlay.style.pointerEvents = 'all';
 }
 
 function closeSettings() {
-  document.getElementById('settings-modal').classList.remove('show');
-  document.getElementById('settings-overlay').classList.remove('show');
+  const modal = document.getElementById('settings-modal');
+  const overlay = document.getElementById('settings-overlay');
+  modal.style.opacity = '0';
+  modal.style.pointerEvents = 'none';
+  modal.style.transform = 'translate(-50%,-44%)';
+  overlay.style.opacity = '0';
+  overlay.style.pointerEvents = 'none';
 }
 
 function copySyncId() {
