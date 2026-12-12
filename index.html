@@ -169,6 +169,10 @@
   <span class="key-label" style="margin-left:12px">Gemini key</span>
   <input class="key-input" id="gemini-key" type="password" placeholder="Paste from aistudio.google.com (fallback)" oninput="saveKey(this.value)"/>
   <span class="key-status" id="key-status"></span>
+  <span class="key-label" style="margin-left:12px">☁️ Sync ID</span>
+  <input class="key-input" id="sync-id-input" type="text" placeholder="Enter sync ID from another device" style="font-family:monospace;font-size:11px"/>
+  <button class="btn btn-ghost" style="padding:4px 10px;font-size:11px" onclick="applySyncId()">Sync</button>
+  <button class="btn btn-ghost" style="padding:4px 10px;font-size:11px" onclick="copySyncId()">Copy Mine</button>
 </div>
 
 <div class="input-panel">
@@ -269,6 +273,7 @@ function init() {
   updateCount();
   listGroqModels();
   checkShareHash();
+  pullFromKV();
 }
 
 function initMap() {
@@ -317,10 +322,52 @@ function loadBoards() {
 
 function saveBoards() {
   try { localStorage.setItem('eu-boards-v1', JSON.stringify({ boards, activeBoardId })); } catch(e) {}
+  syncToKV();
 }
 
 // alias used throughout code
 function savePins() { saveBoards(); }
+
+// ── KV Sync ────────────────────────────────────────────────────────────────
+function getSyncId() {
+  let id = localStorage.getItem('pinfeed-sync-id');
+  if (!id) { id = crypto.randomUUID(); localStorage.setItem('pinfeed-sync-id', id); }
+  return id;
+}
+
+async function syncToKV() {
+  if (!WORKER_URL) return;
+  try {
+    const payload = JSON.stringify({ boards, activeBoardId, updatedAt: new Date().toISOString() });
+    await fetch(`${WORKER_URL}/?sync=${getSyncId()}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+    });
+  } catch(e) {}
+}
+
+async function pullFromKV() {
+  if (!WORKER_URL) return;
+  try {
+    const res = await fetch(`${WORKER_URL}/?sync=${getSyncId()}`);
+    const data = await res.json();
+    if (!data.boards?.length) return;
+    // Only overwrite if remote is newer
+    const localUpdated = localStorage.getItem('pinfeed-updated-at') || '';
+    if (data.updatedAt && data.updatedAt > localUpdated) {
+      boards = data.boards;
+      activeBoardId = data.activeBoardId || boards[0]?.id || '';
+      localStorage.setItem('eu-boards-v1', JSON.stringify({ boards, activeBoardId }));
+      localStorage.setItem('pinfeed-updated-at', data.updatedAt);
+      renderBoards();
+      renderMapPins();
+      renderList();
+      updateCount();
+      showToast('☁️ Synced from cloud');
+    }
+  } catch(e) {}
+}
 
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
 
@@ -1297,6 +1344,20 @@ async function geminiExtractLocation(caption) {
 }
 
 // ── Boot ───────────────────────────────────────────────────────────────────
+function copySyncId() {
+  const id = getSyncId();
+  navigator.clipboard.writeText(id).then(() => showToast('☁️ Sync ID copied — paste on other device'));
+}
+
+function applySyncId() {
+  const val = document.getElementById('sync-id-input').value.trim();
+  if (!val) return;
+  localStorage.setItem('pinfeed-sync-id', val);
+  document.getElementById('sync-id-input').value = '';
+  showToast('☁️ Sync ID updated — pulling data…');
+  pullFromKV();
+}
+
 window.onload = init;
 
 // ── PWA Service Worker + Share Target ─────────────────────────────────────
