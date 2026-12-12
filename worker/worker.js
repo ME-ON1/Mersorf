@@ -1,0 +1,84 @@
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    // CORS preflight
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, POST',
+          'Access-Control-Allow-Headers': 'Content-Type',
+        },
+      });
+    }
+
+    const cors = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' };
+
+    // ── KV Sync routes ──────────────────────────────────────────────────────
+    const syncId = url.searchParams.get('sync');
+
+    if (syncId) {
+      // GET /?sync=<id> → pull boards
+      if (request.method === 'GET') {
+        const data = await env.REELMAP.get(syncId);
+        return new Response(data || JSON.stringify({ boards: [], updatedAt: null }), { headers: cors });
+      }
+
+      // POST /?sync=<id> → push boards
+      if (request.method === 'POST') {
+        const body = await request.text();
+        await env.REELMAP.put(syncId, body, { expirationTtl: 60 * 60 * 24 * 365 }); // 1 year TTL
+        return new Response(JSON.stringify({ ok: true }), { headers: cors });
+      }
+    }
+
+    // ── Share route ─────────────────────────────────────────────────────────
+    const shareId = url.searchParams.get('share');
+    if (shareId) {
+      const data = await env.REELMAP.get(`share:${shareId}`);
+      return new Response(data || JSON.stringify({ error: 'not found' }), { headers: cors });
+    }
+
+    // ── Instagram OG scraper ────────────────────────────────────────────────
+    const igUrl = url.searchParams.get('url');
+    if (!igUrl) return new Response(JSON.stringify({ error: 'no url' }), { status: 400, headers: cors });
+
+    const agents = [
+      'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+      'Twitterbot/1.0',
+      'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    ];
+
+    for (const agent of agents) {
+      const res = await fetch(igUrl, {
+        headers: {
+          'User-Agent': agent,
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.5',
+        },
+        redirect: 'follow',
+      });
+
+      const html = await res.text();
+
+      const getMeta = (prop) => {
+        const m = html.match(new RegExp(`<meta[^>]+property=["']${prop}["'][^>]+content=["']([^"'<]+)["']`, 'i'))
+                 || html.match(new RegExp(`<meta[^>]+content=["']([^"'<]+)["'][^>]+property=["']${prop}["']`, 'i'));
+        return m ? m[1].replace(/&amp;/g, '&').replace(/&#039;/g, "'").replace(/&quot;/g, '"') : '';
+      };
+
+      const caption   = getMeta('og:description') || getMeta('og:title') || '';
+      const thumbnail = getMeta('og:image') || '';
+
+      if (caption) {
+        return new Response(JSON.stringify({ caption, thumbnail, agent }), { headers: cors });
+      }
+    }
+
+    // Debug fallback
+    const res = await fetch(igUrl, { headers: { 'User-Agent': agents[0] }, redirect: 'follow' });
+    const html = await res.text();
+    return new Response(JSON.stringify({ caption: '', thumbnail: '', debug: html.slice(0, 500) }), { headers: cors });
+  },
+};
