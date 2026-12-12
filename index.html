@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Reel to Map</title>
+<title>Pinfeed</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0d1117">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="ReelMap">
+<meta name="apple-mobile-web-app-title" content="Pinfeed">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css"/>
@@ -122,6 +122,20 @@
   .detail-link{flex:1;padding:9px;border-radius:6px;border:1px solid #30363d;background:#161b22;color:#58a6ff;font-size:12px;text-align:center;text-decoration:none;cursor:pointer}
   .detail-link:hover{background:#1f6feb;color:#fff;border-color:#1f6feb}
 
+  /* Multi-location picker */
+  .loc-picker{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:500;display:flex;align-items:flex-end;justify-content:center}
+  .loc-picker-sheet{background:#161b22;border-radius:16px 16px 0 0;width:100%;max-width:560px;max-height:80vh;overflow-y:auto;padding:20px}
+  .loc-picker-title{font-size:14px;font-weight:600;margin-bottom:4px}
+  .loc-picker-sub{font-size:12px;color:#484f58;margin-bottom:16px}
+  .loc-item{display:flex;align-items:flex-start;gap:10px;padding:12px;border-radius:8px;border:1px solid #21262d;margin-bottom:8px;cursor:pointer;transition:border .15s}
+  .loc-item:hover{border-color:#30363d}
+  .loc-item.selected{border-color:#1f6feb;background:#1f6feb11}
+  .loc-item-check{width:18px;height:18px;border-radius:4px;border:1px solid #30363d;flex-shrink:0;margin-top:1px;display:flex;align-items:center;justify-content:center;font-size:11px}
+  .loc-item.selected .loc-item-check{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  .loc-item-name{font-size:13px;font-weight:600;margin-bottom:3px}
+  .loc-item-todo{font-size:11px;color:#8b949e;line-height:1.5}
+  .loc-picker-actions{display:flex;gap:8px;margin-top:16px}
+
   .history-entry{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:12px;margin-bottom:10px}
   .history-date{font-size:11px;color:#484f58;margin-bottom:6px}
   .history-restore{font-size:11px;color:#58a6ff;cursor:pointer;float:right}
@@ -140,7 +154,7 @@
 <body>
 
 <div class="header">
-  <h1>🗺️ EU Itinerary</h1>
+  <h1>📍 Pinfeed</h1>
   <button class="tab-btn active" onclick="switchView('map')" id="tab-map">Map</button>
   <button class="tab-btn" onclick="switchView('list')" id="tab-list">List <span class="pin-count" id="pin-count">0</span></button>
   <button class="export-btn" onclick="exportItinerary()">Export ↓</button>
@@ -237,6 +251,7 @@ let boards = [];        // [{id, name, pins:[]}]
 let activeBoardId = ''; // currently shown board
 let map, markersLayer;
 let pendingOembed = null;
+let pendingLocations = []; // multi-location results from Groq
 let searchTimer = null;
 
 // Active board's pins
@@ -359,10 +374,14 @@ function renameBoard(id, el) {
   renderBoards();
 }
 
-// ── Fetch reel ─────────────────────────────────────────────────────────────
+// ── URL detection ──────────────────────────────────────────────────────────
 function extractShortcode(url) {
   const m = url.match(/instagram\.com\/(?:p|reel|tv)\/([A-Za-z0-9_-]+)/);
   return m ? m[1] : null;
+}
+
+function isRedditUrl(url) {
+  return /reddit\.com\/r\//i.test(url);
 }
 
 const WORKER_URL = 'https://damp-heart-b608.youwantmycontacts.workers.dev';
@@ -371,8 +390,11 @@ async function fetchReel() {
   const url = document.getElementById('url-input').value.trim();
   if (!url) return;
 
+  // Route to Reddit handler
+  if (isRedditUrl(url)) { await fetchReddit(url); return; }
+
   const shortcode = extractShortcode(url);
-  if (!shortcode) { showToast('Paste a full Instagram reel or post URL'); return; }
+  if (!shortcode) { showToast('Paste an Instagram reel or Reddit post URL'); return; }
 
   const btn = document.getElementById('fetch-btn');
   btn.innerHTML = '<span class="spinner"></span>';
@@ -406,6 +428,59 @@ async function fetchReel() {
   } catch(e) {
     document.getElementById('preview-hint').textContent = 'Worker error — paste caption manually';
     document.getElementById('caption-input').focus();
+  }
+
+  btn.textContent = 'Add Reel';
+  btn.disabled = false;
+}
+
+// ── Reddit fetch ───────────────────────────────────────────────────────────
+async function fetchReddit(url) {
+  const btn = document.getElementById('fetch-btn');
+  btn.innerHTML = '<span class="spinner"></span>';
+  btn.disabled = true;
+
+  // Normalize URL — strip query params, ensure .json
+  const cleanUrl = url.split('?')[0].replace(/\/?$/, '') + '.json';
+
+  pendingOembed = { url, caption: '', thumbnail: '' };
+  document.getElementById('preview-card').classList.add('show');
+  document.getElementById('preview-embed').src = '';
+  document.getElementById('caption-input').value = '';
+  document.getElementById('location-input').value = '';
+  document.getElementById('location-results').style.display = 'none';
+  document.getElementById('preview-hint').textContent = '⏳ Fetching Reddit post…';
+
+  try {
+    const res = await fetch(cleanUrl, { headers: { 'Accept': 'application/json' } });
+    const data = await res.json();
+
+    // Reddit returns [postListing, commentsListing]
+    const post = data[0]?.data?.children?.[0]?.data;
+    if (!post) throw new Error('Could not parse Reddit post');
+
+    const title    = post.title || '';
+    const selftext = post.selftext || '';
+    const comments = (data[1]?.data?.children || [])
+      .slice(0, 5) // top 5 comments only
+      .map(c => c.data?.body || '')
+      .filter(Boolean)
+      .join('\n\n');
+
+    const thumbnail = post.thumbnail?.startsWith('http') ? post.thumbnail : '';
+    const combined  = [title, selftext, '---Top comments---', comments].filter(Boolean).join('\n\n');
+
+    pendingOembed.caption   = combined;
+    pendingOembed.thumbnail = thumbnail;
+
+    // Show Reddit post preview instead of Instagram embed
+    document.getElementById('preview-embed').src = '';
+    document.getElementById('preview-hint').textContent = `🟠 r/${post.subreddit} · ${escapeHtml(title.slice(0, 80))}`;
+    document.getElementById('caption-input').value = combined;
+
+    await runGemini(combined);
+  } catch(e) {
+    document.getElementById('preview-hint').textContent = `Reddit error: ${e.message}`;
   }
 
   btn.textContent = 'Add Reel';
@@ -732,6 +807,90 @@ function nextReel() {
   updateReelDisplay(pin, idx);
 }
 
+// ── Multi-location picker ──────────────────────────────────────────────────
+function showLocationPicker(locations) {
+  document.getElementById('preview-hint').textContent = `📍 ${locations.length} locations found — select to add`;
+
+  // Remove existing picker
+  document.getElementById('loc-picker')?.remove();
+
+  const el = document.createElement('div');
+  el.className = 'loc-picker';
+  el.id = 'loc-picker';
+  el.innerHTML = `
+    <div class="loc-picker-sheet">
+      <div class="loc-picker-title">📍 ${locations.length} locations found in this reel</div>
+      <div class="loc-picker-sub">Select which to add to your map</div>
+      <div id="loc-picker-list">
+        ${locations.map((l, i) => `
+          <div class="loc-item selected" id="loc-item-${i}" onclick="toggleLocItem(${i})">
+            <div class="loc-item-check">✓</div>
+            <div>
+              <div class="loc-item-name">${escapeHtml(l.place)}</div>
+              ${l.todo ? `<div class="loc-item-todo">${escapeHtml(l.todo.slice(0, 100))}…</div>` : ''}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="loc-picker-actions">
+        <button class="btn btn-primary" style="flex:1" onclick="addSelectedLocations()">📌 Add Selected to Map</button>
+        <button class="btn btn-ghost" onclick="closeLocationPicker()">Cancel</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(el);
+}
+
+function toggleLocItem(i) {
+  const el = document.getElementById(`loc-item-${i}`);
+  el.classList.toggle('selected');
+  el.querySelector('.loc-item-check').textContent = el.classList.contains('selected') ? '✓' : '';
+}
+
+function closeLocationPicker() {
+  document.getElementById('loc-picker')?.remove();
+}
+
+async function addSelectedLocations() {
+  const selected = pendingLocations.filter((_, i) =>
+    document.getElementById(`loc-item-${i}`)?.classList.contains('selected')
+  );
+  if (!selected.length) { showToast('Select at least one location'); return; }
+
+  closeLocationPicker();
+  document.getElementById('preview-hint').textContent = `⏳ Geocoding ${selected.length} locations…`;
+
+  let added = 0;
+  for (const loc of selected) {
+    try {
+      let results = await photonFetch(loc.place);
+      if (!results.length) results = await nominatimFetch(loc.place);
+      if (!results.length && loc.place.includes(',')) {
+        results = await photonFetch(loc.place.split(',').pop().trim());
+      }
+      if (!results.length) { showToast(`Could not geocode: ${loc.place}`); continue; }
+
+      const r = results[0];
+      const lat = parseFloat(r.lat);
+      const lng = parseFloat(r.lon);
+      const name = r.display_name.split(',').slice(0, 2).join(',').trim();
+
+      // Temporarily set pendingOembed content for this location
+      pendingOembed.tip  = loc.todo || '';
+      pendingOembed.tips = loc.tips || '';
+
+      addPin(lat, lng, name);
+      added++;
+      await new Promise(r => setTimeout(r, 300)); // small delay between geocode calls
+    } catch(e) {
+      console.error('Failed to add location:', loc.place, e);
+    }
+  }
+
+  showToast(`✓ Added ${added} of ${selected.length} locations`);
+  clearPreview();
+}
+
 function deletePinFromDetail() {
   const id = document.getElementById('detail-panel').dataset.pinId;
   if (!id) return;
@@ -977,9 +1136,9 @@ function cleanCaption(raw) {
   return cleaned.replace(/\s+/g, ' ').trim().slice(0, 800);
 }
 
-async function groqExtractLocation(caption) {
+async function groqExtractLocations(caption) {
   const key = (localStorage.getItem('groq-key') || '').trim();
-  if (!key || !caption) return '';
+  if (!key || !caption) return [];
   const clean = cleanCaption(caption);
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
@@ -987,34 +1146,34 @@ async function groqExtractLocation(caption) {
     body: JSON.stringify({
       model: 'qwen/qwen3.8-27b',
       messages: [{ role: 'user', content:
-        `From this Instagram caption extract three things. Reply with valid JSON only, no markdown, no explanation.
-1. "place": most specific searchable landmark + city (e.g. "Galeries Lafayette Haussmann, Paris")
-2. "todo": 3-4 sentences on exactly what to do and see at this location based on the caption
-3. "tips": 2-3 practical pro tips from the caption (cost, access, directions, what to avoid)
+        `Extract ALL locations from this caption. There may be one or many.
+Reply with valid JSON only, no markdown, no explanation.
+Return an array called "locations". Each item has:
+- "place": most specific searchable landmark + city (e.g. "Galeries Lafayette Haussmann, Paris")
+- "todo": 2-3 sentences on what to do at this specific place
+- "tips": 1-2 practical tips (cost, access, timing)
+
+If only one location, still return an array with one item.
 
 Caption: ${clean}
 
 JSON:`
       }],
-      max_tokens: 300, temperature: 0
+      max_tokens: 600, temperature: 0
     })
   });
   const data = await res.json();
   const text = data?.choices?.[0]?.message?.content?.trim() || '';
   console.log('Groq raw:', text || data?.error);
   try {
-    // Extract JSON even if Groq wraps it in markdown
     const jsonStr = text.match(/\{[\s\S]*\}/)?.[0] || text;
     const parsed = JSON.parse(jsonStr);
-    console.log('Groq parsed — place:', parsed.place, '| todo:', parsed.todo, '| tips:', parsed.tips);
-    if (pendingOembed) {
-      pendingOembed.tip  = parsed.todo || parsed.tip || '';
-      pendingOembed.tips = parsed.tips || '';
-    }
-    return parsed.place || '';
+    const locations = parsed.locations || (parsed.place ? [parsed] : []);
+    console.log('Groq locations found:', locations.length, locations.map(l => l.place));
+    return locations;
   } catch(e) {
-    console.log('Groq JSON parse failed, using raw text');
-    return text;
+    console.log('Groq parse failed');
+    return [];
   }
 }
 
@@ -1027,20 +1186,37 @@ async function runGemini(caption) {
     return;
   }
 
-  document.getElementById('preview-hint').textContent = '🤖 Detecting location…';
+  document.getElementById('preview-hint').textContent = '🤖 Detecting locations…';
   try {
-    let loc = '';
-    if (groqKey) loc = await groqExtractLocation(caption);
-    if (!loc && geminiKey) loc = await geminiExtractLocation(caption);
-    if (!loc) loc = extractLocation(caption); // regex fallback
+    let locations = [];
+    if (groqKey) locations = await groqExtractLocations(caption);
 
-    if (loc) {
-      document.getElementById('location-input').value = loc;
-      document.getElementById('preview-hint').textContent = `📍 Found: ${loc}`;
-      document.getElementById('add-pin-btn').style.display = 'block';
-      searchLocation(loc);
-    } else {
+    // Fallback: single-location Gemini
+    if (!locations.length && geminiKey) {
+      const loc = await geminiExtractLocation(caption);
+      if (loc) locations = [{ place: loc, todo: '', tips: '' }];
+    }
+    if (!locations.length) {
+      const loc = extractLocation(caption);
+      if (loc) locations = [{ place: loc, todo: '', tips: '' }];
+    }
+
+    if (!locations.length) {
       document.getElementById('preview-hint').textContent = 'No location found — type it below';
+      return;
+    }
+
+    if (locations.length === 1) {
+      const l = locations[0];
+      pendingOembed.tip  = l.todo || '';
+      pendingOembed.tips = l.tips || '';
+      document.getElementById('location-input').value = l.place;
+      document.getElementById('preview-hint').textContent = `📍 Found: ${l.place}`;
+      document.getElementById('add-pin-btn').style.display = 'block';
+      searchLocation(l.place);
+    } else {
+      pendingLocations = locations;
+      showLocationPicker(locations);
     }
   } catch(e) {
     document.getElementById('preview-hint').textContent = `Error: ${e.message}`;
