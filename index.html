@@ -245,6 +245,7 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
+<script src="config.js"></script>
 <script>
 // ── State ──────────────────────────────────────────────────────────────────
 let boards = [];        // [{id, name, pins:[]}]
@@ -384,7 +385,7 @@ function isRedditUrl(url) {
   return /reddit\.com\/r\//i.test(url);
 }
 
-const WORKER_URL = 'https://damp-heart-b608.youwantmycontacts.workers.dev';
+const WORKER_URL = (typeof CONFIG !== 'undefined' && CONFIG.WORKER_URL) || '';
 
 async function fetchReel() {
   const url = document.getElementById('url-input').value.trim();
