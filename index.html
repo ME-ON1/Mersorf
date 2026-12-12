@@ -1185,10 +1185,25 @@ function updateCount() {
 
 function showToast(msg) {
   console.log('[toast]', msg);
-  const t = document.getElementById('toast');
-  if (!t) { console.error('toast element missing'); return; }
+  let t = document.getElementById('pf-toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'pf-toast';
+    document.body.appendChild(t);
+  }
   t.textContent = msg;
-  t.style.cssText += ';opacity:1!important;transform:translateX(-50%) translateY(0)!important;position:fixed!important;bottom:28px!important;left:50%!important;z-index:9999!important;background:#1a1a1a!important;color:#fff!important;padding:10px 18px!important;border-radius:999px!important;font-size:14px!important;pointer-events:none!important;white-space:nowrap!important;';
+  Object.assign(t.style, {
+    position:'fixed', bottom:'36px', left:'50%',
+    transform:'translateX(-50%)',
+    background:'#222', color:'#fff',
+    padding:'11px 20px', borderRadius:'999px',
+    fontSize:'14px', fontWeight:'600',
+    zIndex:'999999', opacity:'1',
+    pointerEvents:'none', whiteSpace:'nowrap',
+    boxShadow:'0 4px 20px rgba(0,0,0,.5)',
+    fontFamily:'Inter,system-ui,sans-serif',
+    transition:'opacity .25s'
+  });
   clearTimeout(t._timer);
   t._timer = setTimeout(() => { t.style.opacity = '0'; }, 3000);
 }
@@ -1428,16 +1443,26 @@ async function geminiExtractLocation(caption) {
 function openAddSheet() {
   const sheet = document.getElementById('add-sheet');
   const overlay = document.getElementById('add-sheet-overlay');
-  sheet.style.transform = 'translateY(0)';
-  overlay.style.opacity = '1';
-  overlay.style.pointerEvents = 'all';
+  Object.assign(sheet.style, {
+    position:'fixed', bottom:'0', left:'0', right:'0',
+    background:'#111', borderRadius:'20px 20px 0 0',
+    borderTop:'1px solid #333', zIndex:'201',
+    padding:'0 20px 36px', maxHeight:'92vh',
+    overflowY:'auto', transform:'translateY(0)',
+    transition:'transform .3s', display:'block'
+  });
+  Object.assign(overlay.style, {
+    position:'fixed', inset:'0', background:'rgba(0,0,0,.55)',
+    zIndex:'200', opacity:'1', pointerEvents:'all',
+    backdropFilter:'blur(2px)'
+  });
   setTimeout(() => document.getElementById('url-input')?.focus(), 300);
 }
 
 function closeAddSheet() {
   const sheet = document.getElementById('add-sheet');
   const overlay = document.getElementById('add-sheet-overlay');
-  sheet.style.transform = 'translateY(100%)';
+  sheet.style.transform = 'translateY(110%)';
   overlay.style.opacity = '0';
   overlay.style.pointerEvents = 'none';
 }
@@ -1446,11 +1471,19 @@ function closeAddSheet() {
 function openSettings() {
   const modal = document.getElementById('settings-modal');
   const overlay = document.getElementById('settings-overlay');
-  modal.style.opacity = '1';
-  modal.style.pointerEvents = 'all';
-  modal.style.transform = 'translate(-50%,-50%)';
-  overlay.style.opacity = '1';
-  overlay.style.pointerEvents = 'all';
+  Object.assign(modal.style, {
+    position:'fixed', top:'50%', left:'50%',
+    transform:'translate(-50%,-50%)',
+    width:'min(520px,calc(100vw - 32px))',
+    background:'#111', border:'1px solid #333',
+    borderRadius:'12px', zIndex:'301',
+    padding:'24px', opacity:'1', pointerEvents:'all'
+  });
+  Object.assign(overlay.style, {
+    position:'fixed', inset:'0', background:'rgba(0,0,0,.7)',
+    zIndex:'300', opacity:'1', pointerEvents:'all',
+    backdropFilter:'blur(4px)'
+  });
 }
 
 function closeSettings() {
@@ -1458,7 +1491,6 @@ function closeSettings() {
   const overlay = document.getElementById('settings-overlay');
   modal.style.opacity = '0';
   modal.style.pointerEvents = 'none';
-  modal.style.transform = 'translate(-50%,-44%)';
   overlay.style.opacity = '0';
   overlay.style.pointerEvents = 'none';
 }
