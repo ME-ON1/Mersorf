@@ -186,7 +186,8 @@
     <button class="topbar-tab" id="tab-list" onclick="switchView('list')">List <span class="pin-badge" id="pin-count">0</span></button>
   </div>
   <div class="topbar-actions">
-    <button class="export-btn" onclick="exportItinerary()">Export</button>
+    <button class="export-btn" onclick="exportJSON()">Export</button>
+    <label class="export-btn" style="cursor:pointer" title="Import pins from JSON">Import <input type="file" accept=".json" style="display:none" onchange="importJSON(this)"/></label>
     <button class="add-btn" onclick="openAddSheet()" title="Add Reel">+</button>
     <button class="icon-btn" onclick="openSettings()" title="Settings">⚙</button>
   </div>
@@ -1196,20 +1197,39 @@ function escapeAttr(s) {
   return String(s).replace(/'/g,"\\'");
 }
 
-function exportItinerary() {
-  if (!pins().length) { showToast('No places to export yet'); return; }
-  const lines = [activeBoard().name, '='.repeat(40), ''];
-  pins().forEach((p, i) => {
-    lines.push(`${i+1}. ${p.placeName}`);
-    lines.push(`   ${p.caption.slice(0,120)}`);
-    lines.push(`   ${p.url}`);
-    lines.push('');
-  });
-  const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+function exportItinerary() { exportJSON(); }
+
+function exportJSON() {
+  if (!boards.length) { showToast('Nothing to export'); return; }
+  const data = JSON.stringify({ boards, activeBoardId, exportedAt: new Date().toISOString() }, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'eu-itinerary.txt';
+  a.download = `pinfeed-${new Date().toISOString().slice(0,10)}.json`;
   a.click();
+  showToast('✅ Exported — open the .json to import on another device');
+}
+
+function importJSON(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!Array.isArray(data.boards)) { showToast('❌ Invalid file'); return; }
+      boards = data.boards;
+      activeBoardId = data.activeBoardId || boards[0]?.id || '';
+      saveBoards();
+      renderBoards();
+      renderMapPins();
+      renderList();
+      updateCount();
+      showToast(`✅ Imported ${boards.reduce((n,b)=>n+b.pins.length,0)} pins across ${boards.length} board(s)`);
+    } catch(err) { showToast('❌ Could not read file'); }
+  };
+  reader.readAsText(file);
+  input.value = '';
 }
 
 // ── Caption → Gemini → location ────────────────────────────────────────────
