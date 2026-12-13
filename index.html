@@ -19,11 +19,12 @@
     --bg:#0a0a0a;--surface:#111;--surface2:#1a1a1a;
     --border:#252525;--border2:#333;
     --text:#f5f5f5;--text-muted:#737373;--text-dim:#525252;
-    --accent:#f43f5e;--accent2:#fb923c;--accent-bg:#f43f5e18;
+    --accent:#14b8a6;--accent2:#2dd4bf;--accent-bg:#14b8a618;
     --r:12px;--r-sm:8px;--r-xs:6px;--r-full:999px;
   }
-  html{overflow:hidden;height:100%}
-  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);height:100%;display:flex;flex-direction:column;overflow:hidden;font-size:14px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{height:100%;height:100dvh}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);height:100vh;height:100dvh;display:flex;flex-direction:column;font-size:14px;overflow:hidden}
 
   /* ── Topbar ── */
   .topbar{height:52px;padding:0 16px;display:flex;align-items:center;gap:10px;flex-shrink:0;border-bottom:1px solid var(--border);background:rgba(10,10,10,.96);backdrop-filter:blur(12px);position:relative;z-index:10}
@@ -36,8 +37,9 @@
   .topbar-actions{display:flex;align-items:center;gap:6px;margin-left:10px}
   .icon-btn{width:34px;height:34px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface2);color:var(--text-muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;transition:all .15s;flex-shrink:0}
   .icon-btn:hover{background:var(--border2);color:var(--text)}
-  .add-btn{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff;width:34px;height:34px;border-radius:var(--r-sm);font-size:22px;line-height:1;font-weight:300;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .15s,box-shadow .15s;box-shadow:0 2px 10px rgba(244,63,94,.4);flex-shrink:0}
-  .add-btn:hover{transform:scale(1.06);box-shadow:0 4px 18px rgba(244,63,94,.55)}
+  .fab{position:fixed;bottom:36px;right:28px;z-index:9990;width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff;font-size:28px;font-weight:400;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 24px rgba(20,184,166,.55),0 2px 10px rgba(0,0,0,.5);transition:transform .2s,box-shadow .2s;line-height:1;padding-bottom:2px}
+  .fab:hover{transform:scale(1.07);box-shadow:0 6px 32px rgba(20,184,166,.7),0 2px 14px rgba(0,0,0,.6)}
+  .fab:active{transform:scale(.93)}
   .export-btn{padding:5px 12px;border-radius:var(--r-sm);border:1px solid var(--border);background:transparent;color:var(--text-muted);font-size:12px;font-weight:500;cursor:pointer;font-family:inherit;transition:all .15s;white-space:nowrap}
   .export-btn:hover{background:var(--surface2);color:var(--text)}
 
@@ -47,6 +49,9 @@
   .board-chip{padding:5px 12px;border-radius:var(--r-full);border:1px solid var(--border);background:transparent;color:var(--text-muted);font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;transition:all .15s;display:flex;align-items:center;gap:5px;font-family:inherit}
   .board-chip.active{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
   .board-chip:hover:not(.active){background:var(--surface2);color:var(--text)}
+  .board-chip-edit{color:var(--text-dim);line-height:1;padding:0 1px;font-size:12px;transition:color .1s;opacity:0}
+  .board-chip:hover .board-chip-edit{opacity:1}
+  .board-chip-edit:hover{color:var(--accent)}
   .board-chip-del{color:var(--text-dim);line-height:1;padding:0 1px;font-size:13px;transition:color .1s}
   .board-chip-del:hover{color:#f87171}
   .board-add{padding:5px 11px;border-radius:var(--r-full);border:1px dashed var(--border);background:transparent;color:var(--text-dim);font-size:12px;cursor:pointer;white-space:nowrap;font-family:inherit;transition:all .15s}
@@ -80,17 +85,27 @@
   /* ── Add Reel Sheet ── */
   .sheet-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;opacity:0;pointer-events:none;transition:opacity .25s;backdrop-filter:blur(2px)}
   .sheet-overlay.show{opacity:1;pointer-events:all}
-  .add-sheet{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-radius:20px 20px 0 0;border-top:1px solid var(--border2);z-index:201;padding:0 20px 36px;transform:translateY(100%);transition:transform .3s cubic-bezier(.32,.72,0,1);max-height:92vh;overflow-y:auto}
-  .add-sheet.show{transform:translateY(0)}
-  .sheet-handle{width:36px;height:4px;background:var(--border2);border-radius:2px;margin:12px auto 20px}
+  .add-sheet{
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-44%);
+    width:min(560px,calc(100vw - 32px));
+    background:rgba(10,10,10,0.92);
+    backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+    border:1px solid rgba(255,255,255,0.07);
+    border-radius:16px;z-index:9999;padding:28px;
+    box-shadow:0 0 60px rgba(20,184,166,.1),0 24px 60px rgba(0,0,0,.85);
+    max-height:85vh;overflow-y:auto;
+    opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;display:none
+  }
+  .add-sheet.show{opacity:1;pointer-events:all;transform:translate(-50%,-50%)}
+  .sheet-handle{display:none}
   .sheet-title{font-size:16px;font-weight:700;margin-bottom:16px;letter-spacing:-.2px}
   .url-row{display:flex;gap:8px;margin-bottom:12px}
   .url-input{flex:1;padding:10px 14px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:14px;outline:none;font-family:inherit;transition:border-color .15s}
   .url-input:focus{border-color:var(--accent)}
   .url-input::placeholder{color:var(--text-dim)}
   .btn{padding:9px 16px;border-radius:var(--r-sm);border:none;font-size:13px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap;font-family:inherit}
-  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 2px 8px rgba(244,63,94,.3)}
-  .btn-primary:hover{box-shadow:0 4px 16px rgba(244,63,94,.4);transform:translateY(-1px)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 2px 8px rgba(20,184,166,.3)}
+  .btn-primary:hover{box-shadow:0 4px 16px rgba(20,184,166,.4);transform:translateY(-1px)}
   .btn-primary:disabled{background:var(--surface2);color:var(--text-dim);cursor:not-allowed;box-shadow:none;transform:none}
   .btn-ghost{background:var(--surface2);color:var(--text-muted);border:1px solid var(--border)}
   .btn-ghost:hover{background:var(--border2);color:var(--text)}
@@ -109,33 +124,42 @@
   .location-result strong{color:var(--accent);display:block;font-size:13px;margin-bottom:2px}
 
   /* ── Settings modal ── */
-  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:300;opacity:0;pointer-events:none;transition:opacity .2s;backdrop-filter:blur(4px)}
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:300;opacity:0;pointer-events:none;transition:opacity .25s;backdrop-filter:blur(8px)}
   .modal-overlay.show{opacity:1;pointer-events:all}
-  .settings-modal{position:fixed;top:50%;left:50%;transform:translate(-50%,-44%);width:min(520px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);z-index:301;padding:24px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+  .settings-modal{
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-44%);
+    width:min(520px,calc(100vw - 32px));
+    background:rgba(10,10,10,0.92);
+    backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+    border:1px solid rgba(255,255,255,0.07);
+    border-radius:16px;z-index:301;padding:28px;
+    box-shadow:0 0 60px rgba(20,184,166,.1),0 24px 60px rgba(0,0,0,.85);
+    opacity:0;pointer-events:none;transition:opacity .2s,transform .2s
+  }
   .settings-modal.show{opacity:1;pointer-events:all;transform:translate(-50%,-50%)}
-  .modal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
-  .modal-header h2{font-size:16px;font-weight:700;letter-spacing:-.2px}
-  .modal-close{background:none;border:none;color:var(--text-muted);font-size:20px;cursor:pointer;padding:4px;line-height:1}
-  .modal-close:hover{color:var(--text)}
-  .settings-row{margin-bottom:14px}
-  .settings-label{font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+  .modal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,0.06)}
+  .modal-header h2{font-size:15px;font-weight:600;letter-spacing:-.2px;color:var(--text)}
+  .modal-close{background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.08);color:var(--text-muted);font-size:14px;cursor:pointer;padding:0;line-height:1;width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;transition:all .15s}
+  .modal-close:hover{background:rgba(255,255,255,0.1);color:var(--text)}
+  .settings-row{margin-bottom:18px}
+  .settings-label{font-size:11px;font-weight:500;color:var(--text-dim);letter-spacing:.4px;text-transform:uppercase;margin-bottom:8px}
   .settings-input-row{display:flex;gap:8px;align-items:center}
-  .settings-input{flex:1;padding:9px 12px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:13px;outline:none;font-family:monospace;transition:border-color .15s}
-  .settings-input:focus{border-color:var(--accent)}
+  .settings-input{flex:1;padding:10px 14px;border-radius:var(--r-sm);border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.04);color:var(--text);font-size:13px;outline:none;font-family:monospace;transition:border-color .15s,background .15s}
+  .settings-input:focus{border-color:var(--accent);background:rgba(20,184,166,0.05)}
   .settings-status{font-size:11px;white-space:nowrap}
-  .settings-divider{height:1px;background:var(--border);margin:18px 0}
+  .settings-divider{height:1px;background:rgba(255,255,255,0.06);margin:20px 0}
   .settings-sync-row{display:flex;gap:8px;flex-wrap:wrap}
 
   /* ── Popup ── */
-  .leaflet-popup-content-wrapper{background:var(--surface)!important;border:1px solid var(--border2)!important;color:var(--text)!important;border-radius:var(--r-sm)!important;box-shadow:0 8px 32px rgba(0,0,0,.7)!important}
-  .leaflet-popup-tip{background:var(--surface)!important}
-  .leaflet-popup-content{margin:12px!important;font-size:13px!important}
-  .popup-place{font-weight:600;color:var(--text);margin-bottom:8px}
-  .popup-open-btn{display:block;width:100%;padding:8px;border-radius:var(--r-xs);background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:none;font-size:12px;font-weight:600;cursor:pointer;text-align:center}
+  .leaflet-popup-content-wrapper{background:rgba(10,10,10,.96)!important;backdrop-filter:blur(12px)!important;border:1px solid rgba(255,255,255,.1)!important;color:var(--text)!important;border-radius:12px!important;box-shadow:0 12px 40px rgba(0,0,0,.8),0 0 0 1px rgba(20,184,166,.12)!important;padding:0!important;overflow:hidden!important}
+  .leaflet-popup-tip{background:rgba(10,10,10,.96)!important}
+  .leaflet-popup-content{margin:0!important;font-size:13px!important}
+  .popup-place{font-weight:700;color:var(--text);margin-bottom:12px;font-size:14px;letter-spacing:-.2px}
+  .popup-open-btn{display:block;width:100%;padding:11px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:none;font-size:13px;font-weight:600;cursor:pointer;text-align:center;letter-spacing:.1px}
   .popup-open-btn:hover{opacity:.88}
 
   /* ── Detail panel ── */
-  .detail-panel{position:fixed;right:0;top:0;bottom:0;width:380px;background:var(--surface);border-left:1px solid var(--border);z-index:1000;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .28s cubic-bezier(.32,.72,0,1);box-shadow:-12px 0 40px rgba(0,0,0,.6)}
+  .detail-panel{position:fixed;right:0;top:0;bottom:0;width:min(480px,100vw);background:var(--surface);border-left:1px solid var(--border);z-index:1000;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .28s cubic-bezier(.32,.72,0,1);box-shadow:-16px 0 48px rgba(0,0,0,.7)}
   .detail-panel.open{transform:translateX(0)}
   .detail-close{position:absolute;top:14px;right:14px;background:var(--surface2);border:1px solid var(--border);color:var(--text-muted);font-size:13px;cursor:pointer;line-height:1;z-index:1;width:28px;height:28px;border-radius:var(--r-xs);display:flex;align-items:center;justify-content:center;transition:all .15s}
   .detail-close:hover{color:var(--text);background:var(--border2)}
@@ -146,7 +170,7 @@
   .detail-body{flex:1;overflow-y:auto;overflow-x:hidden}
   .detail-section{padding:16px;display:none}
   .detail-section.active{display:block}
-  .detail-place{font-size:17px;font-weight:700;color:var(--text);padding:16px 16px 0;letter-spacing:-.3px;line-height:1.3}
+  .detail-place{font-size:17px;font-weight:700;color:var(--text);padding:0;letter-spacing:-.3px;line-height:1.3}
   .detail-embed{width:100%;height:420px;border:none;background:var(--surface2);border-radius:var(--r-sm)}
   .detail-tip-block{background:var(--surface2);border-radius:var(--r-sm);padding:14px;margin-bottom:10px;border-left:3px solid var(--accent)}
   .detail-tip-block p{font-size:13px;color:#d4d4d4;line-height:1.75;margin:0}
@@ -155,8 +179,8 @@
   .detail-link:hover{background:var(--border2);color:var(--text)}
 
   /* ── Multi-location picker ── */
-  .loc-picker{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:500;display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(2px)}
-  .loc-picker-sheet{background:var(--surface);border-radius:20px 20px 0 0;border-top:1px solid var(--border2);width:100%;max-width:560px;max-height:80vh;overflow-y:auto;padding:20px}
+  .loc-picker{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:500;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(10px)}
+  .loc-picker-sheet{background:rgba(10,10,10,0.93);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,0.07);border-radius:16px;box-shadow:0 0 60px rgba(20,184,166,.1),0 24px 60px rgba(0,0,0,.85);width:min(520px,calc(100vw - 32px));max-height:80vh;overflow-y:auto;padding:24px}
   .loc-picker-title{font-size:15px;font-weight:700;margin-bottom:4px;letter-spacing:-.2px}
   .loc-picker-sub{font-size:12px;color:var(--text-muted);margin-bottom:16px}
   .loc-item{display:flex;align-items:flex-start;gap:10px;padding:12px;border-radius:var(--r-sm);border:1px solid var(--border);margin-bottom:8px;cursor:pointer;transition:border-color .15s}
@@ -189,8 +213,9 @@
   <div class="topbar-actions">
     <button class="export-btn" onclick="exportJSON()">Export</button>
     <label class="export-btn" style="cursor:pointer" title="Import pins from JSON">Import <input type="file" accept=".json" style="display:none" onchange="importJSON(this)"/></label>
-    <button class="add-btn" onclick="showToast('clicked +'); openAddSheet()" title="Add Reel">+</button>
-    <button class="icon-btn" onclick="showToast('clicked ⚙'); openSettings()" title="Settings">⚙</button>
+    <button class="icon-btn" onclick="pageZoom(-1)" title="Zoom out" style="font-size:11px;font-weight:700;letter-spacing:-.5px">A-</button>
+    <button class="icon-btn" onclick="pageZoom(1)" title="Zoom in" style="font-size:12px;font-weight:700">A+</button>
+    <button class="icon-btn" onclick="openSettings()" title="Settings">⚙</button>
   </div>
 </div>
 
@@ -201,14 +226,19 @@
 <div id="map"></div>
 <div class="list-view" id="list-view"></div>
 
+<!-- FAB -->
+<button class="fab" id="fab" title="Add Reel or Post">+</button>
+
 <!-- Toast -->
 <div class="toast" id="toast"></div>
 
 <!-- Add Reel bottom sheet -->
 <div class="sheet-overlay" id="add-sheet-overlay" onclick="closeAddSheet()"></div>
 <div class="add-sheet" id="add-sheet">
-  <div class="sheet-handle"></div>
-  <div class="sheet-title">Add Reel</div>
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+    <div class="sheet-title" style="margin:0">Add Reel</div>
+    <button onclick="closeAddSheet()" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.08);color:#737373;width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0">✕</button>
+  </div>
   <div class="url-row">
     <input class="url-input" id="url-input" placeholder="Paste Instagram, Reddit or YouTube URL…" onkeydown="if(event.key==='Enter')fetchReel()"/>
     <button class="btn btn-primary" id="fetch-btn" onclick="fetchReel()">Fetch</button>
@@ -234,6 +264,9 @@
 <!-- Settings modal -->
 <div class="modal-overlay" id="settings-overlay" onclick="closeSettings()"></div>
 <div class="settings-modal" id="settings-modal">
+  <div id="settings-nudge" style="display:none;background:#14b8a618;border:1px solid #14b8a640;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:13px;color:#2dd4bf">
+    Add a Groq or Gemini key below to start extracting locations from reels and posts.
+  </div>
   <div class="modal-header">
     <h2>Settings</h2>
     <button class="modal-close" onclick="closeSettings()">✕</button>
@@ -242,6 +275,7 @@
     <div class="settings-label">Groq API Key</div>
     <div class="settings-input-row">
       <input class="settings-input" id="groq-key" type="password" placeholder="console.groq.com" oninput="saveGroqKey(this.value)"/>
+      <button class="btn btn-ghost" style="padding:7px 10px;flex-shrink:0" onclick="clearKey('groq-key','groq-key-status','groq-key')" title="Clear key">✕</button>
       <span class="settings-status" id="groq-key-status"></span>
     </div>
   </div>
@@ -249,7 +283,32 @@
     <div class="settings-label">Gemini API Key (fallback)</div>
     <div class="settings-input-row">
       <input class="settings-input" id="gemini-key" type="password" placeholder="aistudio.google.com" oninput="saveKey(this.value)"/>
+      <button class="btn btn-ghost" style="padding:7px 10px;flex-shrink:0" onclick="clearKey('gemini-key','key-status','gemini-key')" title="Clear key">✕</button>
       <span class="settings-status" id="key-status"></span>
+    </div>
+  </div>
+  <div class="settings-divider"></div>
+  <div class="settings-row">
+    <div class="settings-label">📥 Import from Instagram</div>
+    <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px;line-height:1.6">
+      Download your data from Instagram → <b style="color:var(--text-muted)">Your activity → Download your information → JSON</b>. Then upload <code style="background:#1a1a1a;padding:1px 5px;border-radius:4px">saved_posts.json</code> or <code style="background:#1a1a1a;padding:1px 5px;border-radius:4px">liked_posts.json</code> here.
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <label class="btn btn-ghost" style="cursor:pointer;font-size:12px">
+        📂 Choose JSON file
+        <input type="file" accept=".json" style="display:none" onchange="importInstagram(this)"/>
+      </label>
+      <span id="ig-import-status" style="font-size:12px;color:var(--text-muted)"></span>
+    </div>
+    <div id="ig-import-progress" style="display:none;margin-top:12px">
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-muted);margin-bottom:6px">
+        <span id="ig-progress-label">Processing…</span>
+        <span id="ig-progress-count"></span>
+      </div>
+      <div style="background:#1a1a1a;border-radius:999px;height:6px;overflow:hidden">
+        <div id="ig-progress-bar" style="height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:999px;width:0%;transition:width .3s"></div>
+      </div>
+      <button onclick="stopImport()" style="margin-top:8px;font-size:11px;color:#f87171;background:none;border:none;cursor:pointer;padding:0">Stop import</button>
     </div>
   </div>
   <div class="settings-divider"></div>
@@ -266,13 +325,16 @@
 <!-- Detail panel -->
 <div class="detail-panel" id="detail-panel">
   <button class="detail-close" onclick="closeDetail()">✕</button>
-  <div class="detail-place" id="detail-place"></div>
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:16px 16px 0">
+    <div class="detail-place" id="detail-place" style="padding:0;flex:1;min-width:0"></div>
+    <a id="detail-src-link" href="#" target="_blank" rel="noopener" style="flex-shrink:0;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#a3a3a3;font-size:11px;font-weight:600;padding:5px 10px;border-radius:6px;text-decoration:none;white-space:nowrap;margin-top:2px">↗ Source</a>
+  </div>
   <div class="detail-tabs">
     <div class="detail-tab active" onclick="switchDetailTab('reel',this)">Reel</div>
     <div class="detail-tab" onclick="switchDetailTab('todo',this)">To Do</div>
     <div class="detail-tab" onclick="switchDetailTab('tips',this)">Tips</div>
     <div class="detail-tab" onclick="switchDetailTab('location',this)">Location</div>
-    <div class="detail-tab" onclick="switchDetailTab('history',this)">History</div>
+    <div class="detail-tab" id="history-tab" style="display:none" onclick="switchDetailTab('history',this)">History</div>
   </div>
   <div class="detail-body">
     <div class="detail-section active" id="detail-reel">
@@ -329,10 +391,8 @@ function init() {
   renderBoards();
   renderList();
   updateCount();
-  listGroqModels();
-  checkShareHash();
+    checkShareHash();
   pullFromKV();
-  if (!localStorage.getItem('groq-key')) setTimeout(openSettings, 800);
 }
 
 function initMap() {
@@ -341,7 +401,11 @@ function initMap() {
     attribution: '© OpenStreetMap contributors', maxZoom: 19
   }).addTo(map);
   markersLayer = L.markerClusterGroup({
-    maxClusterRadius: 50,
+    maxClusterRadius: 40,
+    spiderfyOnMaxZoom: true,
+    spiderfyDistanceMultiplier: 2.2,
+    zoomToBoundsOnClick: true,
+    disableClusteringAtZoom: 16,
     iconCreateFunction(cluster) {
       const count = cluster.getChildCount();
       // Get colors from child markers
@@ -373,7 +437,7 @@ function loadBoards() {
   // Migrate old flat pins
   if (!boards.length) {
     const oldPins = JSON.parse(localStorage.getItem('eu-itinerary-v1') || '[]');
-    boards = [{ id: uid(), name: 'My EU Trip', pins: oldPins }];
+    boards = [{ id: uid(), name: 'My Trip', pins: oldPins }];
     activeBoardId = boards[0].id;
     saveBoards();
   }
@@ -435,8 +499,9 @@ function renderBoards() {
   const bar = document.getElementById('boards-bar');
   bar.innerHTML = boards.map(b => `
     <div class="board-chip ${b.id === activeBoardId ? 'active' : ''}" onclick="switchBoard('${b.id}')">
-      <span ondblclick="renameBoard('${b.id}',this)" title="Double-click to rename">${escapeHtml(b.name)}</span>
-      <span class="board-chip-del" onclick="event.stopPropagation();deleteBoard('${b.id}')" title="Delete board">✕</span>
+      <span id="bname-${b.id}" onclick="event.stopPropagation()" ondblclick="event.stopPropagation();renameBoard('${b.id}',this)">${escapeHtml(b.name)}</span>
+      <span class="board-chip-edit" onclick="event.stopPropagation();renameBoard('${b.id}',document.getElementById('bname-${b.id}'))" title="Rename">✎</span>
+      <span class="board-chip-del" onclick="event.stopPropagation();deleteBoard('${b.id}')" title="Delete">✕</span>
     </div>
   `).join('') + `<button class="board-add" onclick="addBoard()">+ New Board</button>`;
 }
@@ -452,11 +517,16 @@ function switchBoard(id) {
 }
 
 function addBoard() {
-  const name = prompt('Board name:');
-  if (!name?.trim()) return;
-  const b = { id: uid(), name: name.trim(), pins: [] };
+  const b = { id: uid(), name: 'New Board', pins: [] };
   boards.push(b);
   switchBoard(b.id);
+  // Immediately enter rename mode on the new chip
+  setTimeout(() => {
+    const chips = document.querySelectorAll('.board-chip');
+    const last = chips[chips.length - 2]; // last before "+ New Board" button
+    const span = last?.querySelector('span:first-child');
+    if (span) startInlineRename(b.id, span);
+  }, 50);
 }
 
 function deleteBoard(id) {
@@ -472,13 +542,36 @@ function deleteBoard(id) {
 }
 
 function renameBoard(id, el) {
+  startInlineRename(id, el);
+}
+
+function startInlineRename(id, el) {
   const b = boards.find(b => b.id === id);
   if (!b) return;
-  const name = prompt('Rename board:', b.name);
-  if (!name?.trim()) return;
-  b.name = name.trim();
-  saveBoards();
-  renderBoards();
+  const prev = el.textContent;
+  el.contentEditable = 'true';
+  el.style.outline = 'none';
+  el.style.minWidth = '40px';
+  el.focus();
+  // Select all text
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  window.getSelection().removeAllRanges();
+  window.getSelection().addRange(range);
+
+  function commit() {
+    el.contentEditable = 'false';
+    const name = el.textContent.trim();
+    b.name = name || prev;
+    el.textContent = b.name;
+    saveBoards();
+  }
+  el.onblur = commit;
+  el.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+    if (e.key === 'Escape') { el.textContent = prev; el.blur(); }
+    e.stopPropagation();
+  };
 }
 
 // ── URL detection ──────────────────────────────────────────────────────────
@@ -559,30 +652,26 @@ async function fetchReddit(url) {
   document.getElementById('preview-hint').textContent = '⏳ Fetching Reddit post…';
 
   try {
-    const res = await fetch(cleanUrl, { headers: { 'Accept': 'application/json' } });
+    // Try local proxy first (run: node reddit-proxy.js), fall back to Worker
+    let res;
+    try {
+      res = await fetch(`http://localhost:4201?reddit=${encodeURIComponent(url)}`);
+      if (!res.ok) throw new Error('local proxy failed');
+    } catch {
+      if (!WORKER_URL) throw new Error('Worker URL not configured in config.js');
+      res = await fetch(`${WORKER_URL}?reddit=${encodeURIComponent(url)}`);
+    }
     const data = await res.json();
+    if (data.error) throw new Error(data.error);
 
-    // Reddit returns [postListing, commentsListing]
-    const post = data[0]?.data?.children?.[0]?.data;
-    if (!post) throw new Error('Could not parse Reddit post');
-
-    const title    = post.title || '';
-    const selftext = post.selftext || '';
-    const comments = (data[1]?.data?.children || [])
-      .slice(0, 5) // top 5 comments only
-      .map(c => c.data?.body || '')
-      .filter(Boolean)
-      .join('\n\n');
-
-    const thumbnail = post.thumbnail?.startsWith('http') ? post.thumbnail : '';
-    const combined  = [title, selftext, '---Top comments---', comments].filter(Boolean).join('\n\n');
+    const combined  = data.caption || '';
+    const thumbnail = data.thumbnail || '';
 
     pendingOembed.caption   = combined;
     pendingOembed.thumbnail = thumbnail;
 
-    // Show Reddit post preview instead of Instagram embed
     document.getElementById('preview-embed').src = '';
-    document.getElementById('preview-hint').textContent = `🟠 r/${post.subreddit} · ${escapeHtml(title.slice(0, 80))}`;
+    document.getElementById('preview-hint').textContent = `🟠 r/${data.subreddit} · ${escapeHtml((data.title||'').slice(0, 80))}`;
     document.getElementById('caption-input').value = combined;
 
     await runGemini(combined);
@@ -747,6 +836,7 @@ function addPin(lat, lng, placeName) {
       renderMapPins();
       renderList();
       clearPreview();
+      closeAddSheet();
       showToast(`🔗 Reel added to existing pin: ${nearby.placeName}`);
       openDetail(nearby.id);
     } else {
@@ -773,6 +863,7 @@ function addPin(lat, lng, placeName) {
   updateCount();
   clearPreview();
 
+  closeAddSheet();
   map.setView([lat, lng], 9);
   showToast(`📍 ${placeName} added to "${activeBoard().name}"`);
   document.getElementById('url-input').value = '';
@@ -820,13 +911,32 @@ function renderMapPins() {
       iconAnchor: [14, 14],
     });
 
+    const thumb = pin.reels?.[0]?.thumbnail || pin.thumbnail || '';
+    const staticMap = `https://staticmap.openstreetmap.de/staticmap.php?center=${pin.lat},${pin.lng}&zoom=13&size=280x180&maptype=mapnik`;
+    const imgSrc2 = thumb || staticMap;
+    const reelCount2 = (pin.reels?.length || 1);
+    const shortName = escapeHtml((pin.placeName || pin.place || 'Unknown').split(',').slice(0,2).join(',').trim());
+
     const marker = L.marker([pin.lat, pin.lng], { icon, _pinColor: color })
       .bindPopup(`
-        <div style="width:180px">
-          <div class="popup-place">${escapeHtml(pin.placeName)}</div>
-          <button class="popup-open-btn" onclick="openDetail('${pin.id}')">View details →</button>
+        <div style="width:280px;cursor:pointer;border-radius:12px;overflow:hidden" onclick="openDetail('${pin.id}')">
+          <div style="position:relative;height:200px;background:#111">
+            <img src="${imgSrc2}" style="width:100%;height:100%;object-fit:cover;display:block" onerror="this.style.opacity=0"/>
+            <div style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,0) 30%,rgba(0,0,0,.85) 100%)"></div>
+            ${reelCount2>1?`<div style="position:absolute;top:9px;right:9px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:999px;backdrop-filter:blur(6px)">${reelCount2} reels</div>`:''}
+            <div style="position:absolute;bottom:0;left:0;right:0;padding:10px 12px">
+              <div style="font-weight:700;font-size:13px;color:#fff;line-height:1.3;letter-spacing:-.2px;text-shadow:0 1px 4px rgba(0,0,0,.8);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${shortName}</div>
+            </div>
+          </div>
+          <div style="padding:10px 12px;background:rgba(12,12,12,.98);display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span style="font-size:11px;color:#14b8a6;font-weight:600">📍 ${reelCount2} saved</span>
+            <div style="display:flex;gap:6px">
+              <button onclick="event.stopPropagation();deletePin('${pin.id}')" style="background:#ef4444;border:none;color:#fff;font-size:12px;font-weight:700;padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap">🗑 Delete</button>
+              <button onclick="event.stopPropagation();openDetail('${pin.id}')" style="background:linear-gradient(135deg,#14b8a6,#2dd4bf);border:none;color:#fff;font-size:12px;font-weight:600;padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap">Open →</button>
+            </div>
+          </div>
         </div>
-      `)
+      `, { maxWidth: 300, minWidth: 280, padding: [0,0] })
       .addTo(markersLayer);
   });
 }
@@ -836,6 +946,10 @@ function openDetail(pinId) {
   if (!pin) return;
 
   document.getElementById('detail-place').textContent = pin.placeName;
+  const srcUrl = pin.reels?.[0]?.url || pin.url || '';
+  const srcLink = document.getElementById('detail-src-link');
+  if (srcUrl) { srcLink.href = srcUrl; srcLink.style.display = ''; }
+  else srcLink.style.display = 'none';
   // Set up reel navigator
   const reelList = pin.reels || [{ url: pin.url }];
   document.getElementById('detail-panel').dataset.reelIdx = '0';
@@ -1042,6 +1156,7 @@ async function refetchDetail() {
 
     // Refresh detail panel content
     openDetail(id);
+    document.getElementById('history-tab').style.display = '';
     showToast('✓ Refetched and saved');
   } catch(e) {
     showToast('Refetch failed: ' + e.message);
@@ -1058,18 +1173,29 @@ async function runGroqDirect(clean) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
     body: JSON.stringify({
-      model: 'qwen/qwen3.8-27b',
+      model: window._groqImportModel || 'llama3-8b-8192',
       messages: [{ role: 'user', content:
-        `From this Instagram caption extract three things. Reply with valid JSON only, no markdown.
-1. "place": most specific searchable landmark + city
-2. "todo": 3-4 sentences on what to do and see based on the caption
-3. "tips": 2-3 practical pro tips (cost, access, directions)
+        `You are a travel location extractor. From the caption below extract three fields. Reply with valid JSON only — no markdown, no explanation.
+
+STEP 1 — Read hashtags first. Hashtags like #caveaudelahuchette or #trevifountain are often the most reliable location signal — treat them as the ground truth venue name. Convert hashtag format to readable: #caveaudelahuchette → "Caveau de la Huchette".
+STEP 2 — Read the caption body for explicit mentions: "Location: X", "at X", "visiting X".
+STEP 3 — Cross-reference: hashtag venue name beats vague body text.
+STEP 4 — Never hallucinate a place. If no specific venue is identifiable with confidence, use the city from hashtags only as place, or return place as null.
+
+Rules for "place":
+- Specific named venue/landmark + city + country: "Caveau de la Huchette, Paris, France"
+- NEVER just a city or country alone
+
+Fields:
+1. "place": specific landmark + city + country (or null if not found)
+2. "todo": 2-3 sentences on what to do there
+3. "tips": 1-2 practical tips
 
 Caption: ${clean}
 
 JSON:`
       }],
-      max_tokens: 300, temperature: 0
+      max_tokens: 400, temperature: 0
     })
   });
   const data = await res.json();
@@ -1185,7 +1311,6 @@ function updateCount() {
 }
 
 function showToast(msg) {
-  console.log('[toast]', msg);
   let t = document.getElementById('pf-toast');
   if (!t) {
     t = document.createElement('div');
@@ -1280,45 +1405,59 @@ function cleanCaption(raw) {
   return cleaned.replace(/\s+/g, ' ').trim().slice(0, 800);
 }
 
-async function groqExtractLocations(caption) {
+async function groqExtractLocations(caption, retries = 3) {
   const key = (localStorage.getItem('groq-key') || '').trim();
   if (!key || !caption) return [];
   const clean = cleanCaption(caption);
-  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
-    body: JSON.stringify({
-      model: 'qwen/qwen3.8-27b',
-      messages: [{ role: 'user', content:
-        `Extract ALL locations from this caption. There may be one or many.
-Reply with valid JSON only, no markdown, no explanation.
-Return an array called "locations". Each item has:
-- "place": most specific searchable landmark + city (e.g. "Galeries Lafayette Haussmann, Paris")
-- "todo": 2-3 sentences on what to do at this specific place
-- "tips": 1-2 practical tips (cost, access, timing)
+  let attempt = 0;
+  while (attempt < retries) {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+      body: JSON.stringify({
+        model: window._groqImportModel || 'llama3-8b-8192',
+        messages: [{ role: 'user', content:
+          `You are a travel location extractor. Extract specific named places from the caption below.
 
-If only one location, still return an array with one item.
+STEP 1 — Read hashtags first. Hashtags like #caveaudelahuchette or #trevifountain are often the most reliable location signal — treat them as the ground truth venue name. Convert hashtag format to readable: #caveaudelahuchette → "Caveau de la Huchette".
 
-Caption: ${clean}
+STEP 2 — Read the caption body for explicit mentions: "Location: X", "at X", "visiting X", "X, City".
 
-JSON:`
-      }],
-      max_tokens: 600, temperature: 0
-    })
-  });
-  const data = await res.json();
-  const text = data?.choices?.[0]?.message?.content?.trim() || '';
-  console.log('Groq raw:', text || data?.error);
-  try {
-    const jsonStr = text.match(/\{[\s\S]*\}/)?.[0] || text;
-    const parsed = JSON.parse(jsonStr);
-    const locations = parsed.locations || (parsed.place ? [parsed] : []);
-    console.log('Groq locations found:', locations.length, locations.map(l => l.place));
-    return locations;
-  } catch(e) {
-    console.log('Groq parse failed');
-    return [];
+STEP 3 — Cross-reference: if hashtag and body agree, use that place. If only hashtag has the venue name, trust the hashtag over vague body text.
+
+STEP 4 — Never hallucinate. If no specific venue/landmark is mentioned or implied with confidence, return {"locations":[]}. Do NOT invent a plausible-sounding place.
+
+Rules for "place" field:
+- Must be a specific named venue, landmark, attraction, restaurant, bar, neighbourhood or street
+- Must include city and country: "Caveau de la Huchette, Paris, France"
+- NEVER just a city or country alone: not "Paris", not "France"
+- If caption only says the vibe or mood with no place name → return {"locations":[]}
+
+Reply with ONLY raw JSON, nothing else:
+{"locations":[{"place":"...","todo":"2-3 sentences what to do there","tips":"1-2 practical tips"}]}
+
+Caption:
+${clean}`
+        }],
+        max_tokens: 600, temperature: 0
+      })
+    });
+    if (res.status === 429) {
+      attempt++;
+      const wait = attempt * 8000;
+      await new Promise(r => setTimeout(r, wait));
+      continue;
+    }
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content?.trim() || '';
+    try {
+      const stripped = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+      const jsonStr = stripped.match(/\{[\s\S]*\}/)?.[0] || stripped;
+      const parsed = JSON.parse(jsonStr);
+      return parsed.locations || (parsed.place ? [parsed] : []);
+    } catch { return []; }
   }
+  return [];
 }
 
 async function runGemini(caption) {
@@ -1372,21 +1511,16 @@ function manualGemini() {
   if (caption) runGemini(caption);
 }
 
-async function listGroqModels() {
-  const key = (localStorage.getItem('groq-key') || '').trim();
-  if (!key) { console.log('No Groq key'); return; }
-  try {
-    const res = await fetch('https://api.groq.com/openai/v1/models', {
-      headers: { 'Authorization': `Bearer ${key}` }
-    });
-    const data = await res.json();
-    console.log('Groq models available:', JSON.stringify(data.data?.map(m => m.id)));
-  } catch(e) {
-    console.log('Groq models error:', e.message);
-  }
-}
 
 // ── Gemini key ─────────────────────────────────────────────────────────────
+function clearKey(storageKey, statusId, inputId) {
+  localStorage.removeItem(storageKey);
+  const inp = document.getElementById(inputId);
+  if (inp) inp.value = '';
+  const st = document.getElementById(statusId);
+  if (st) { st.textContent = 'Cleared'; st.style.color = '#737373'; setTimeout(() => { st.textContent = ''; }, 1500); }
+}
+
 function saveKey(val) {
   try { localStorage.setItem('gemini-key', val.trim()); } catch(e) {}
   document.getElementById('key-status').textContent = val.trim() ? '✓' : '';
@@ -1425,7 +1559,6 @@ async function geminiExtractLocation(caption) {
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }
       );
       const data = await res.json();
-      console.log(`Gemini [${model}] attempt ${attempt+1}:`, data?.error?.status || 'OK');
       if (data?.candidates?.[0]?.content?.parts?.[0]?.text) {
         return data.candidates[0].content.parts[0].text.trim();
       }
@@ -1442,63 +1575,268 @@ async function geminiExtractLocation(caption) {
 // ── Boot ───────────────────────────────────────────────────────────────────
 // ── Add sheet ──────────────────────────────────────────────────────────────
 function openAddSheet() {
+  const groqKey = localStorage.getItem('groq-key') || (typeof CONFIG !== 'undefined' && CONFIG.GROQ_KEY);
+  const geminiKey = localStorage.getItem('gemini-key') || (typeof CONFIG !== 'undefined' && CONFIG.GEMINI_KEY);
+  if (!groqKey && !geminiKey) {
+    openSettings('nudge');
+    return;
+  }
   const sheet = document.getElementById('add-sheet');
   const overlay = document.getElementById('add-sheet-overlay');
-  Object.assign(sheet.style, {
-    position:'fixed', bottom:'0', left:'0', right:'0',
-    background:'#111', borderRadius:'20px 20px 0 0',
-    borderTop:'1px solid #333', zIndex:'201',
-    padding:'0 20px 36px', maxHeight:'92vh',
-    overflowY:'auto', transform:'translateY(0)',
-    transition:'transform .3s', display:'block'
-  });
-  Object.assign(overlay.style, {
-    position:'fixed', inset:'0', background:'rgba(0,0,0,.55)',
-    zIndex:'200', opacity:'1', pointerEvents:'all',
-    backdropFilter:'blur(2px)'
-  });
-  setTimeout(() => document.getElementById('url-input')?.focus(), 300);
+  sheet.style.position = 'fixed';
+  sheet.style.top = '50%';
+  sheet.style.left = '50%';
+  sheet.style.bottom = 'auto';
+  sheet.style.right = 'auto';
+  sheet.style.transform = 'translate(-50%,-50%) scale(1)';
+  sheet.style.width = 'min(560px,calc(100vw - 32px))';
+  sheet.style.background = '#1a1a1a';
+  sheet.style.borderRadius = '16px';
+  sheet.style.border = '1px solid #333';
+  sheet.style.zIndex = '9999';
+  sheet.style.padding = '18px 20px 20px';
+  sheet.style.maxHeight = '85vh';
+  sheet.style.overflowY = 'auto';
+  sheet.style.display = 'block';
+  sheet.style.opacity = '1';
+  sheet.style.visibility = 'visible';
+  sheet.style.pointerEvents = 'all';
+  overlay.style.position = 'fixed';
+  overlay.style.top = '0';
+  overlay.style.left = '0';
+  overlay.style.right = '0';
+  overlay.style.bottom = '0';
+  overlay.style.background = 'rgba(0,0,0,0.65)';
+  overlay.style.zIndex = '9998';
+  overlay.style.display = 'block';
+  overlay.style.opacity = '1';
+  overlay.style.pointerEvents = 'all';
+  setTimeout(() => document.getElementById('url-input')?.focus(), 100);
 }
 
 function closeAddSheet() {
   const sheet = document.getElementById('add-sheet');
   const overlay = document.getElementById('add-sheet-overlay');
-  sheet.style.transform = 'translateY(110%)';
+  sheet.style.transition = 'opacity .2s, transform .2s';
+  sheet.style.opacity = '0';
+  sheet.style.transform = 'translate(-50%,-50%) scale(.97)';
+  overlay.style.transition = 'opacity .2s';
   overlay.style.opacity = '0';
   overlay.style.pointerEvents = 'none';
+  setTimeout(() => { sheet.style.display = 'none'; overlay.style.display = 'none'; }, 220);
 }
 
 // ── Settings modal ─────────────────────────────────────────────────────────
-function openSettings() {
+let _pageZoomLevel = 1;
+function pageZoom(dir) {
+  _pageZoomLevel = Math.min(2, Math.max(0.7, _pageZoomLevel + dir * 0.1));
+  document.documentElement.style.zoom = _pageZoomLevel;
+}
+
+function openSettings(mode) {
   const modal = document.getElementById('settings-modal');
   const overlay = document.getElementById('settings-overlay');
-  Object.assign(modal.style, {
-    position:'fixed', top:'50%', left:'50%',
-    transform:'translate(-50%,-50%)',
-    width:'min(520px,calc(100vw - 32px))',
-    background:'#111', border:'1px solid #333',
-    borderRadius:'12px', zIndex:'301',
-    padding:'24px', opacity:'1', pointerEvents:'all'
-  });
-  Object.assign(overlay.style, {
-    position:'fixed', inset:'0', background:'rgba(0,0,0,.7)',
-    zIndex:'300', opacity:'1', pointerEvents:'all',
-    backdropFilter:'blur(4px)'
-  });
+  if (mode === 'nudge') {
+    const nudge = modal.querySelector('#settings-nudge');
+    if (nudge) { nudge.style.display = 'block'; }
+    showToast('⚠️ Add an AI key first to extract locations');
+  } else {
+    const nudge = modal.querySelector('#settings-nudge');
+    if (nudge) nudge.style.display = 'none';
+  }
+  modal.style.position = 'fixed';
+  modal.style.top = '50%';
+  modal.style.left = '50%';
+  modal.style.transform = 'translate(-50%,-50%)';
+  modal.style.width = 'min(520px,calc(100vw - 32px))';
+  modal.style.background = '#1a1a1a';
+  modal.style.border = '1px solid #444';
+  modal.style.borderRadius = '12px';
+  modal.style.zIndex = '9999';
+  modal.style.padding = '24px';
+  modal.style.display = 'block';
+  modal.style.opacity = '1';
+  modal.style.visibility = 'visible';
+  modal.style.pointerEvents = 'all';
+  modal.style.color = '#f5f5f5';
+  overlay.style.position = 'fixed';
+  overlay.style.top = '0';
+  overlay.style.left = '0';
+  overlay.style.right = '0';
+  overlay.style.bottom = '0';
+  overlay.style.background = 'rgba(0,0,0,0.7)';
+  overlay.style.zIndex = '9998';
+  overlay.style.display = 'block';
+  overlay.style.opacity = '1';
+  overlay.style.pointerEvents = 'all';
 }
 
 function closeSettings() {
   const modal = document.getElementById('settings-modal');
   const overlay = document.getElementById('settings-overlay');
+  modal.style.transition = 'opacity .2s, transform .2s';
   modal.style.opacity = '0';
-  modal.style.pointerEvents = 'none';
+  modal.style.transform = 'translate(-50%,-50%) scale(.97)';
+  overlay.style.transition = 'opacity .2s';
   overlay.style.opacity = '0';
   overlay.style.pointerEvents = 'none';
+  setTimeout(() => { modal.style.display = 'none'; overlay.style.display = 'none'; }, 220);
 }
 
 function copySyncId() {
   const id = getSyncId();
   navigator.clipboard.writeText(id).then(() => showToast('☁️ Sync ID copied — paste on other device'));
+}
+
+let igImportStop = false;
+
+async function importInstagram(input) {
+  const file = input.files[0];
+  if (!file) return;
+  input.value = '';
+
+  const status = document.getElementById('ig-import-status');
+  const progress = document.getElementById('ig-import-progress');
+  const bar = document.getElementById('ig-progress-bar');
+  const label = document.getElementById('ig-progress-label');
+  const count = document.getElementById('ig-progress-count');
+
+  const groqKey = localStorage.getItem('groq-key');
+  if (!groqKey) {
+    status.textContent = '✕ Add your Groq API key above first';
+    return;
+  }
+
+  // Pick a live model
+  status.textContent = 'Checking available models…';
+  try {
+    const mr = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { 'Authorization': `Bearer ${groqKey}` }
+    });
+    const md = await mr.json();
+    const models = (md.data || []).map(m => m.id);
+    // Prefer small/fast models
+    const preferred = ['llama-3.1-8b-instant','qwen/qwen3.8-27b'];
+    const pick = preferred.find(p => models.includes(p)) || models[0];
+    if (!pick) { status.textContent = '✕ No Groq models available'; return; }
+    window._groqImportModel = pick;
+    status.textContent = `Using ${pick}`;
+  } catch { window._groqImportModel = null; }
+
+  status.textContent = 'Reading file…';
+
+  let raw;
+  try { raw = JSON.parse(await file.text()); } catch { status.textContent = '✕ Invalid JSON'; return; }
+
+  const items = Array.isArray(raw) ? raw : (raw.saved_saved_media || raw.likes_media_likes || []);
+  if (!items.length) { status.textContent = '✕ No posts found in file'; return; }
+
+  const reels = items.map(item => {
+    const lv = item.label_values || [];
+    const urlEntry = lv.find(l => l.label === 'URL');
+    const capEntry = lv.find(l => l.label === 'Caption');
+    return { url: urlEntry?.href || '', caption: capEntry?.value || '' };
+  }).filter(r => r.url && r.url.includes('instagram.com'));
+
+  if (!reels.length) { status.textContent = '✕ No Instagram URLs found'; return; }
+
+  status.textContent = `Found ${reels.length} posts`;
+  progress.style.display = 'block';
+  igImportStop = false;
+
+  let done = 0, pinned = 0, skipped = 0;
+  for (const reel of reels) {
+    if (igImportStop) break;
+    done++;
+    const pct = Math.round((done / reels.length) * 100);
+    bar.style.width = pct + '%';
+    count.textContent = `${done} / ${reels.length}`;
+    label.textContent = `Processing… (${pinned} pinned, ${skipped} skipped)`;
+
+    if (!reel.caption) { skipped++; label.textContent = `Last skip: no caption`; continue; }
+
+    try {
+      const locs = await groqExtractLocations(reel.caption);
+      if (!locs?.length) { skipped++; label.textContent = `Last skip: no location found in caption`; continue; }
+      for (const loc of locs) {
+        label.textContent = `Geocoding: ${loc.place}`;
+        const sc = extractShortcode(reel.url);
+        const geo = await geocodePlace(loc.place);
+        if (!geo) { skipped++; label.textContent = `Last skip: geocode failed for "${loc.place}"`; continue; }
+        const id = uid();
+        const board = activeBoard();
+        if (!board) { skipped++; label.textContent = `Last skip: no active board`; continue; }
+        const pname = (geo.display || loc.place || 'Unknown location').trim();
+        const reelObj = { url: reel.url, caption: reel.caption, thumbnail: '', todo: loc.todo||'', tips: loc.tips||'', addedAt: new Date().toISOString() };
+        board.pins.push({
+          id, placeName: pname, lat: geo.lat, lng: geo.lng,
+          savedAt: new Date().toISOString(),
+          url: reel.url, caption: reel.caption, thumbnail: '',
+          tip: loc.todo||'', tips: loc.tips||'',
+          reels: [reelObj], source: 'instagram',
+        });
+        saveBoards();
+        renderMapPins();
+        pinned++;
+      }
+    } catch(e) { skipped++; label.textContent = `Last error: ${e.message}`; }
+
+    await new Promise(r => setTimeout(r, 4000));
+  }
+
+  label.textContent = igImportStop ? `Stopped — ${pinned} pinned` : `Done — ${pinned} pinned, ${skipped} skipped`;
+  bar.style.width = '100%';
+  status.textContent = '';
+}
+
+function stopImport() { igImportStop = true; }
+
+async function geocodePlace(place) {
+  // Extract country hint from place string (last comma-separated token)
+  const parts = place.split(',').map(s => s.trim());
+  const countryHint = parts.length > 1 ? parts[parts.length - 1].toLowerCase() : '';
+
+  let results = await photonFetch(place);
+
+  // Validate country match if we have a hint
+  if (countryHint && results.length) {
+    const matched = results.filter(r => {
+      const dn = (r.display_name || '').toLowerCase();
+      return dn.includes(countryHint);
+    });
+    if (matched.length) results = matched;
+    else {
+      // Country mismatch — try Nominatim which has stricter structured search
+      results = await nominatimFetch(place);
+    }
+  }
+
+  if (!results.length) results = await nominatimFetch(place);
+  if (!results.length) results = await photonFetch(parts[parts.length - 1]);
+  if (!results.length) return null;
+  const f = results[0];
+  return {
+    lat: parseFloat(f.lat),
+    lng: parseFloat(f.lon),
+    display: f.name || f.display_name || place
+  };
+}
+
+async function geocodeAndPin(place, todo, tips, embedUrl, caption) {
+  const geo = await geocodePlace(place);
+  if (!geo) return;
+  const id = uid();
+  const board = activeBoard();
+  if (!board) return;
+  board.pins.push({
+    id, lat: geo.lat, lng: geo.lng, placeName: geo.display || place,
+    todo: todo || '', tips: tips || '',
+    embedUrl, caption,
+    source: 'instagram',
+    createdAt: Date.now(), history: []
+  });
+  saveBoards();
+  renderMapPins();
 }
 
 function applySyncId() {
@@ -1510,7 +1848,96 @@ function applySyncId() {
   pullFromKV();
 }
 
-window.onload = init;
+window.onload = () => { init(); initFab(); };
+
+function initFab() {
+  const fab = document.getElementById('fab');
+  const PAD = 16;
+  let dragging = false, didDrag = false;
+  let startX, startY, origRight, origBottom;
+  let longPressTimer = null;
+  let touchReady = false;
+
+  // Restore saved position
+  const saved = JSON.parse(localStorage.getItem('fab-pos') || 'null');
+  if (saved) {
+    fab.style.right = saved.right + 'px';
+    fab.style.bottom = saved.bottom + 'px';
+    fab.style.left = 'auto';
+    fab.style.top = 'auto';
+  }
+
+  function savePos() {
+    const r = parseFloat(fab.style.right) || 28;
+    const b = parseFloat(fab.style.bottom) || 36;
+    localStorage.setItem('fab-pos', JSON.stringify({ right: r, bottom: b }));
+  }
+
+  function clamp(val, min, max) { return Math.min(max, Math.max(min, val)); }
+
+  function moveFab(clientX, clientY) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const right  = clamp(vw  - clientX - fab.offsetWidth  / 2, PAD, vw  - fab.offsetWidth  - PAD);
+    const bottom = clamp(vh  - clientY - fab.offsetHeight / 2, PAD, vh  - fab.offsetHeight - PAD);
+    fab.style.right  = right  + 'px';
+    fab.style.bottom = bottom + 'px';
+    fab.style.left = 'auto';
+    fab.style.top  = 'auto';
+  }
+
+  // ── Mouse ──────────────────────────────────────────────────────────────────
+  fab.addEventListener('mousedown', e => {
+    dragging = true; didDrag = false;
+    startX = e.clientX; startY = e.clientY;
+    fab.style.transition = 'none';
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    if (Math.abs(e.clientX - startX) > 4 || Math.abs(e.clientY - startY) > 4) didDrag = true;
+    if (didDrag) moveFab(e.clientX, e.clientY);
+  });
+  document.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    fab.style.transition = '';
+    if (didDrag) { savePos(); return; }
+    openAddSheet();
+  });
+
+  // ── Touch (long-press to drag) ─────────────────────────────────────────────
+  fab.addEventListener('touchstart', e => {
+    touchReady = false; didDrag = false;
+    const t = e.touches[0];
+    startX = t.clientX; startY = t.clientY;
+    longPressTimer = setTimeout(() => {
+      touchReady = true;
+      fab.style.transition = 'none';
+      fab.style.transform = 'scale(1.15)';
+    }, 450);
+  }, { passive: true });
+
+  fab.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (!touchReady) {
+      if (Math.abs(t.clientX - startX) > 8 || Math.abs(t.clientY - startY) > 8) {
+        clearTimeout(longPressTimer);
+      }
+      return;
+    }
+    didDrag = true;
+    moveFab(t.clientX, t.clientY);
+    e.preventDefault();
+  }, { passive: false });
+
+  fab.addEventListener('touchend', () => {
+    clearTimeout(longPressTimer);
+    fab.style.transform = '';
+    fab.style.transition = '';
+    if (touchReady && didDrag) { savePos(); return; }
+    if (!touchReady) openAddSheet();
+  });
+}
 
 // ── PWA Service Worker + Share Target ─────────────────────────────────────
 if ('serviceWorker' in navigator) {

@@ -40,6 +40,33 @@ export default {
       return new Response(data || JSON.stringify({ error: 'not found' }), { headers: cors });
     }
 
+    // ── Reddit proxy ────────────────────────────────────────────────────────
+    const redditUrl = url.searchParams.get('reddit');
+    if (redditUrl) {
+      try {
+        const path = redditUrl.split('?')[0].replace(/\/?$/, '').replace(/^https?:\/\/(www\.)?reddit\.com/, '');
+        const browserUA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+        const attempts = [`https://api.reddit.com${path}.json`, `https://old.reddit.com${path}.json`];
+        let res, lastStatus;
+        for (const attempt of attempts) {
+          res = await fetch(attempt, { headers: { 'User-Agent': browserUA, 'Accept': 'application/json' } });
+          lastStatus = res.status;
+          if (res.ok) break;
+        }
+        if (!res.ok) return new Response(JSON.stringify({ error: `Reddit returned ${lastStatus}` }), { headers: cors });
+        const data = await res.json();
+        const post = data[0]?.data?.children?.[0]?.data;
+        if (!post) return new Response(JSON.stringify({ error: 'post not found' }), { headers: cors });
+        const comments = (data[1]?.data?.children || [])
+          .slice(0, 5).map(c => c.data?.body || '').filter(Boolean).join('\n\n');
+        const combined = [post.title, post.selftext, comments ? '---Top comments---\n' + comments : ''].filter(Boolean).join('\n\n');
+        const thumbnail = post.thumbnail?.startsWith('http') ? post.thumbnail : '';
+        return new Response(JSON.stringify({ caption: combined, thumbnail, subreddit: post.subreddit, title: post.title }), { headers: cors });
+      } catch(e) {
+        return new Response(JSON.stringify({ error: e.message }), { headers: cors });
+      }
+    }
+
     // ── Instagram OG scraper ────────────────────────────────────────────────
     const igUrl = url.searchParams.get('url');
     if (!igUrl) return new Response(JSON.stringify({ error: 'no url' }), { status: 400, headers: cors });
