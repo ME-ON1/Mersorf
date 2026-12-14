@@ -40,28 +40,40 @@ export default {
       return new Response(data || JSON.stringify({ error: 'not found' }), { headers: cors });
     }
 
-    // ── Reddit proxy ────────────────────────────────────────────────────────
+    // ── Reddit proxy via vxreddit OG scrape ────────────────────────────────
     const redditUrl = url.searchParams.get('reddit');
     if (redditUrl) {
       try {
-        const path = redditUrl.split('?')[0].replace(/\/?$/, '').replace(/^https?:\/\/(www\.)?reddit\.com/, '');
-        const browserUA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-        const attempts = [`https://api.reddit.com${path}.json`, `https://old.reddit.com${path}.json`];
-        let res, lastStatus;
-        for (const attempt of attempts) {
-          res = await fetch(attempt, { headers: { 'User-Agent': browserUA, 'Accept': 'application/json' } });
-          lastStatus = res.status;
-          if (res.ok) break;
+        // Convert any reddit.com URL to vxreddit.com — vxreddit serves rich OG
+        // meta tags to bots (same trick as fxtwitter) even for short /s/ links
+        const vxUrl = redditUrl
+          .replace(/^https?:\/\/(www\.)?reddit\.com/, 'https://www.vxreddit.com')
+          .replace(/^https?:\/\/(www\.)?vxreddit\.com/, 'https://www.vxreddit.com');
+
+        const botUA = 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)';
+        const res = await fetch(vxUrl, {
+          headers: { 'User-Agent': botUA, 'Accept': 'text/html,*/*' },
+          redirect: 'follow',
+        });
+
+        const html = await res.text();
+        const getMeta = (prop) => {
+          const m = html.match(new RegExp(`<meta[^>]+property=["']${prop}["'][^>]+content=["']([^"'<]+)["']`, 'i'))
+                   || html.match(new RegExp(`<meta[^>]+content=["']([^"'<]+)["'][^>]+property=["']${prop}["']`, 'i'))
+                   || html.match(new RegExp(`<meta[^>]+name=["']${prop}["'][^>]+content=["']([^"'<]+)["']`, 'i'));
+          return m ? m[1].replace(/&amp;/g,'&').replace(/&#039;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>') : '';
+        };
+
+        const title = getMeta('og:title') || getMeta('twitter:title') || '';
+        const description = getMeta('og:description') || getMeta('twitter:description') || '';
+        const thumbnail = getMeta('og:image') || getMeta('twitter:image') || '';
+
+        if (!title && !description) {
+          return new Response(JSON.stringify({ error: 'Could not extract content from vxreddit', debug: html.slice(0, 300) }), { headers: cors });
         }
-        if (!res.ok) return new Response(JSON.stringify({ error: `Reddit returned ${lastStatus}` }), { headers: cors });
-        const data = await res.json();
-        const post = data[0]?.data?.children?.[0]?.data;
-        if (!post) return new Response(JSON.stringify({ error: 'post not found' }), { headers: cors });
-        const comments = (data[1]?.data?.children || [])
-          .slice(0, 5).map(c => c.data?.body || '').filter(Boolean).join('\n\n');
-        const combined = [post.title, post.selftext, comments ? '---Top comments---\n' + comments : ''].filter(Boolean).join('\n\n');
-        const thumbnail = post.thumbnail?.startsWith('http') ? post.thumbnail : '';
-        return new Response(JSON.stringify({ caption: combined, thumbnail, subreddit: post.subreddit, title: post.title }), { headers: cors });
+
+        const caption = [title, description].filter(Boolean).join('\n\n');
+        return new Response(JSON.stringify({ caption, thumbnail, title }), { headers: cors });
       } catch(e) {
         return new Response(JSON.stringify({ error: e.message }), { headers: cors });
       }
