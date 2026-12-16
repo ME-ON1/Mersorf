@@ -64,22 +64,54 @@ async function spendQuota(env, id) {
   return true;
 }
 
+// ── Per-person Groq keys, encrypted before they are stored ──────────────────
+const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
+const unb64 = (text) => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+
+async function storageKey(env) {
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(env.KEY_SECRET));
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+async function saveUserKey(env, id, groqKey) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await storageKey(env), new TextEncoder().encode(groqKey));
+  await env.REELMAP.put(`userkey:${id}`, `${b64(iv)}.${b64(new Uint8Array(sealed))}`, { expirationTtl: 365 * DAY });
+}
+
+async function loadUserKey(env, id) {
+  if (!env.KEY_SECRET) return null;
+  const stored = await env.REELMAP.get(`userkey:${id}`);
+  if (!stored) return null;
+  try {
+    const [iv, sealed] = stored.split('.').map(unb64);
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await storageKey(env), sealed));
+  } catch { return null; }
+}
+
+// Which key to use: the global one when the operator has set it (capped per day), otherwise this person's own.
+async function groqKeyFor(env, id) {
+  if (env.GROQ_KEY) return { key: env.GROQ_KEY, shared: true };
+  const own = await loadUserKey(env, id);
+  return own ? { key: own, shared: false } : null;
+}
+
 let groqModel = null;
-async function pickGroqModel(env) {
+async function pickGroqModel(key) {
   if (groqModel) return groqModel;
   const preferred = ['llama-3.1-8b-instant', 'qwen/qwen3.8-27b'];
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${env.GROQ_KEY}` } });
+    const res = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${key}` } });
     const ids = ((await res.json()).data || []).map(m => m.id);
     groqModel = preferred.find(p => ids.includes(p)) || ids[0] || preferred[0];
   } catch { groqModel = preferred[0]; }
   return groqModel;
 }
 
-async function extractLocations(env, caption) {
+async function extractLocations(key, caption) {
   const clean = decodeEntities(caption).replace(/\s+/g, ' ').trim().slice(0, 1200);
   const body = JSON.stringify({
-    model: await pickGroqModel(env),
+    model: await pickGroqModel(key),
     max_tokens: 600, temperature: 0,
     messages: [{ role: 'user', content:
 `Extract travel locations from this text. Return every real city, venue, landmark, or neighbourhood mentioned.
@@ -105,7 +137,7 @@ ${clean}` }],
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.GROQ_KEY}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body,
     });
     if (res.status === 429) { await new Promise(r => setTimeout(r, 3000)); continue; }
@@ -154,12 +186,12 @@ async function geocode(place) {
 }
 
 // Turns one shared link into ready-to-drop pins and stores the result next to the inbox.
-async function processShared(env, inboxId, item) {
+async function processShared(env, inboxId, item, auth) {
   let result;
   try {
-    if (!(await spendQuota(env, inboxId))) throw new Error('Daily limit reached, try again tomorrow');
+    if (auth.shared && !(await spendQuota(env, inboxId))) throw new Error('Daily limit reached, try again tomorrow');
     const { caption, thumbnail } = await fetchCaption(item.url);
-    const found = caption ? await extractLocations(env, caption) : [];
+    const found = caption ? await extractLocations(auth.key, caption) : [];
     const locations = [];
     for (const loc of found.slice(0, 8)) {
       if (!loc.place) continue;
@@ -215,11 +247,12 @@ export default {
       const items = JSON.parse((await env.REELMAP.get(key)) || '[]');
 
       if (request.method === 'GET') {
+        const canProcess = items.length ? !!(await groqKeyFor(env, inboxId)) : false;
         const withResults = await Promise.all(items.map(async (item) => {
           const result = JSON.parse((await env.REELMAP.get(`inboxres:${inboxId}:${item.id}`)) || 'null');
           if (result) return { ...item, ...result };
-          // No result yet: either still being worked on, or this Worker has no AI key and the map must do it.
-          const stillWorking = env.GROQ_KEY && Date.now() - item.at < 120000;
+          // No result yet: either still being worked on, or there is no AI key for this person and the map must do it.
+          const stillWorking = canProcess && Date.now() - item.at < 120000;
           return { ...item, status: stillWorking ? 'processing' : 'unprocessed' };
         }));
         return new Response(JSON.stringify({ items: withResults }), { headers: cors });
@@ -244,25 +277,55 @@ export default {
         if (!items.some(i => i.url === link)) {
           const item = { id: crypto.randomUUID(), url: link, at: Date.now() };
           await env.REELMAP.put(key, JSON.stringify([...items, item].slice(-100)), { expirationTtl: 90 * DAY });
-          if (env.GROQ_KEY) ctx.waitUntil(processShared(env, inboxId, item));
+          const auth = await groqKeyFor(env, inboxId);
+          if (auth) ctx.waitUntil(processShared(env, inboxId, item, auth));
         }
         return new Response(JSON.stringify({ ok: true }), { headers: cors });
+      }
+    }
+
+    // ── Each person's own Groq key, kept on their account ───────────────────
+    const keyId = url.searchParams.get('key');
+    if (keyId) {
+      if (request.method === 'GET') {
+        return new Response(JSON.stringify({ own: !!(await loadUserKey(env, keyId)), shared: !!env.GROQ_KEY }), { headers: cors });
+      }
+      if (request.method === 'POST') {
+        let body = {};
+        try { body = await request.json(); } catch {}
+        const groqKey = String(body.groqKey || '').trim();
+        if (!groqKey) {
+          await env.REELMAP.delete(`userkey:${keyId}`);
+          return new Response(JSON.stringify({ ok: true, own: false }), { headers: cors });
+        }
+        if (!env.KEY_SECRET) {
+          return new Response(JSON.stringify({ error: 'Key storage is not set up on the server' }), { status: 503, headers: cors });
+        }
+        const check = groqKey.length <= 200
+          ? await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${groqKey}` } })
+          : { ok: false };
+        if (!check.ok) {
+          return new Response(JSON.stringify({ error: 'Groq did not accept this key' }), { status: 400, headers: cors });
+        }
+        await saveUserKey(env, keyId, groqKey);
+        return new Response(JSON.stringify({ ok: true, own: true }), { headers: cors });
       }
     }
 
     // ── AI extraction for the map's own Add flow, so no device needs a key ──
     const extractId = url.searchParams.get('extract');
     if (extractId && request.method === 'POST') {
-      if (!env.GROQ_KEY) return new Response(JSON.stringify({ error: 'no key on worker', locations: [] }), { status: 501, headers: cors });
+      const auth = await groqKeyFor(env, extractId);
+      if (!auth) return new Response(JSON.stringify({ error: 'no key saved for this account', locations: [] }), { status: 501, headers: cors });
       let body = {};
       try { body = await request.json(); } catch {}
       const caption = String(body.caption || '').slice(0, 4000);
       if (!caption) return new Response(JSON.stringify({ locations: [] }), { headers: cors });
-      if (!(await spendQuota(env, extractId))) {
+      if (auth.shared && !(await spendQuota(env, extractId))) {
         return new Response(JSON.stringify({ error: 'Daily limit reached, try again tomorrow', locations: [] }), { status: 429, headers: cors });
       }
       try {
-        return new Response(JSON.stringify({ locations: await extractLocations(env, caption) }), { headers: cors });
+        return new Response(JSON.stringify({ locations: await extractLocations(auth.key, caption) }), { headers: cors });
       } catch (e) {
         return new Response(JSON.stringify({ error: e.message, locations: [] }), { status: 502, headers: cors });
       }
