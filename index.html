@@ -332,9 +332,10 @@
     <div class="settings-label">Groq API Key</div>
     <div class="settings-input-row">
       <input class="settings-input" id="groq-key" type="password" placeholder="console.groq.com" oninput="saveGroqKey(this.value)"/>
-      <button class="btn btn-ghost" style="padding:7px 10px;flex-shrink:0" onclick="clearKey('groq-key','groq-key-status','groq-key')" title="Clear key">✕</button>
+      <button class="btn btn-ghost" style="padding:7px 10px;flex-shrink:0" onclick="clearKey('groq-key','groq-key-status','groq-key');pushGroqKey('')" title="Clear key">✕</button>
       <span class="settings-status" id="groq-key-status"></span>
     </div>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.5">Saved encrypted to your account, so links shared from your phone work on all your devices.</div>
   </div>
   <div class="settings-row">
     <div class="settings-label">Gemini API Key (fallback)</div>
@@ -1807,17 +1808,51 @@ function saveKey(val) {
   document.getElementById('key-status').style.color = '#3fb950';
 }
 
+let groqKeyTimer = null;
 function saveGroqKey(val) {
   try { localStorage.setItem('groq-key', val.trim()); } catch(e) {}
   document.getElementById('groq-key-status').textContent = val.trim() ? '✓' : '';
   document.getElementById('groq-key-status').style.color = '#3fb950';
+  clearTimeout(groqKeyTimer);
+  if (val.trim()) groqKeyTimer = setTimeout(() => pushGroqKey(val.trim()), 900);
 }
 
+// Saves this person's key to their account on the Worker, so links shared from the phone work on every device.
+async function pushGroqKey(key) {
+  if (!WORKER_URL) return;
+  const st = document.getElementById('groq-key-status');
+  try {
+    const res = await fetch(`${WORKER_URL}/?key=${getSyncId()}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ groqKey: key }),
+    });
+    const data = await res.json();
+    if (!key) return;
+    st.textContent = res.ok ? '✓ saved to your account' : `✕ ${data.error || 'not saved'}`;
+    st.style.color = res.ok ? '#3fb950' : '#f85149';
+  } catch (e) {
+    if (key) { st.textContent = '✓ this device only'; st.style.color = '#d29922'; }
+  }
+}
+
+// On load: show where AI extraction will come from, and upload this device's key if the account needs one.
+async function syncGroqKeyWithAccount(localKey) {
+  if (!WORKER_URL) return;
+  try {
+    const { own, shared } = await (await fetch(`${WORKER_URL}/?key=${getSyncId()}`)).json();
+    const st = document.getElementById('groq-key-status');
+    st.style.color = '#3fb950';
+    if (shared) { if (!localKey) st.textContent = '✓ included, no key needed'; }
+    else if (own) st.textContent = localKey ? '✓ saved to your account' : '✓ on your account';
+    else if (localKey) pushGroqKey(localKey);
+  } catch (e) {}
+}
 function loadKey() {
   const k = localStorage.getItem('gemini-key') || '';
   if (k) { document.getElementById('gemini-key').value = k; document.getElementById('key-status').textContent = '✓'; document.getElementById('key-status').style.color = '#3fb950'; }
   const g = localStorage.getItem('groq-key') || '';
   if (g) { document.getElementById('groq-key').value = g; document.getElementById('groq-key-status').textContent = '✓'; document.getElementById('groq-key-status').style.color = '#3fb950'; initGroqModel(); }
+  syncGroqKeyWithAccount(g);
 }
 
 async function initGroqModel() {
