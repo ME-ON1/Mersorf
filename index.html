@@ -613,38 +613,55 @@ function addSharedPin(lat, lng, placeName, reel) {
   return pin;
 }
 
+let inboxNoticeShown = false;
+
+// Works out the pins for one shared link in this browser. Only used when the Worker has not already done it.
+async function resolveSharedLink(link) {
+  const param = isRedditUrl(link) ? 'reddit' : 'url';
+  const data = await (await fetch(`${WORKER_URL}/?${param}=${encodeURIComponent(link)}`)).json();
+  const caption = data.caption || '';
+  const found = caption ? await groqExtractLocations(caption) : [];
+  const locations = [];
+  for (const loc of found) {
+    if (!loc.place) continue;
+    const geo = await geocodePlace(loc.place);
+    if (geo) locations.push({ lat: geo.lat, lng: geo.lng, name: geo.display, todo: loc.todo || '', tips: loc.tips || '' });
+  }
+  return { caption, thumbnail: data.thumbnail || '', locations };
+}
+
 async function processInbox() {
   if (!WORKER_URL || inboxBusy) return;
   inboxBusy = true;
   try {
     const res = await fetch(`${WORKER_URL}/?inbox=${getSyncId()}`);
     const { items = [] } = await res.json();
-    if (!items.length) return;
-    if (!(localStorage.getItem('groq-key') || '').trim()) {
-      showToast(`📥 ${items.length} shared link${items.length > 1 ? 's' : ''} waiting — add your Groq key in Settings`);
-      return;
-    }
+    const hasKey = !!(localStorage.getItem('groq-key') || '').trim();
 
     for (const item of items) {
-      let lastPin = null, added = 0;
-      try {
-        const param = isRedditUrl(item.url) ? 'reddit' : 'url';
-        const data = await (await fetch(`${WORKER_URL}/?${param}=${encodeURIComponent(item.url)}`)).json();
-        const caption = data.caption || '';
-        const locations = caption ? await groqExtractLocations(caption) : [];
-        for (const loc of locations) {
-          if (!loc.place) continue;
-          const geo = await geocodePlace(loc.place);
-          if (!geo) continue;
-          const pin = addSharedPin(geo.lat, geo.lng, geo.display, {
-            url: item.url, caption, thumbnail: data.thumbnail || '',
-            todo: loc.todo || '', tips: loc.tips || '',
-            addedAt: new Date().toISOString(),
-          });
-          if (pin) { lastPin = pin; added++; }
+      if (item.status === 'processing') continue; // the Worker is still on it; pick it up next round
+
+      let resolved = item.status === 'done' ? item : null;
+      if (!resolved) {
+        if (!hasKey) {
+          if (!inboxNoticeShown) {
+            inboxNoticeShown = true;
+            showToast(item.error ? `📥 Shared link not added: ${item.error}` : '📥 Shared links waiting — add a Groq key in Settings');
+          }
+          continue;
         }
-      } catch (e) {
-        continue; // leave it in the inbox and try again next round
+        try { resolved = await resolveSharedLink(item.url); }
+        catch (e) { continue; } // leave it in the inbox and try again next round
+      }
+
+      let lastPin = null, added = 0;
+      for (const loc of resolved.locations || []) {
+        const pin = addSharedPin(loc.lat, loc.lng, loc.name, {
+          url: item.url, caption: resolved.caption || '', thumbnail: resolved.thumbnail || '',
+          todo: loc.todo || '', tips: loc.tips || '',
+          addedAt: new Date().toISOString(),
+        });
+        if (pin) { lastPin = pin; added++; }
       }
 
       await fetch(`${WORKER_URL}/?inbox=${getSyncId()}&ack=${item.id}`, { method: 'POST' });
@@ -1662,7 +1679,18 @@ function cleanCaption(raw) {
 
 async function groqExtractLocations(caption, retries = 3) {
   const key = (localStorage.getItem('groq-key') || '').trim();
-  if (!key || !caption) return [];
+  if (!caption) return [];
+  if (!key) {
+    // No key on this device: the Worker holds one and does the extraction.
+    if (!WORKER_URL) return [];
+    const res = await fetch(`${WORKER_URL}/?extract=${getSyncId()}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ caption: cleanCaption(caption) }),
+    });
+    const data = await res.json();
+    if (res.status === 429) throw new Error(data.error);
+    return data.locations || [];
+  }
   const clean = cleanCaption(caption);
   let attempt = 0;
   while (attempt < retries) {
@@ -1716,7 +1744,7 @@ async function runGemini(caption) {
   const groqKey = (localStorage.getItem('groq-key') || '').trim();
   const geminiKey = (localStorage.getItem('gemini-key') || '').trim();
 
-  if (!groqKey && !geminiKey) {
+  if (!groqKey && !geminiKey && !WORKER_URL) {
     document.getElementById('preview-hint').textContent = '⚠️ Add a Groq or Gemini key at top to auto-detect location';
     return;
   }
@@ -1724,7 +1752,7 @@ async function runGemini(caption) {
   document.getElementById('preview-hint').textContent = '🤖 Detecting locations…';
   try {
     let locations = [];
-    if (groqKey) locations = await groqExtractLocations(caption);
+    if (groqKey || WORKER_URL) locations = await groqExtractLocations(caption);
 
     // Fallback: single-location Gemini
     if (!locations.length && geminiKey) {
