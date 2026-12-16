@@ -33,6 +33,38 @@ export default {
       }
     }
 
+    // ── Inbox routes: links shared from the phone, waiting for the web app ──
+    const inboxId = url.searchParams.get('inbox');
+    if (inboxId) {
+      const key = `inbox:${inboxId}`;
+      const items = JSON.parse((await env.REELMAP.get(key)) || '[]');
+
+      if (request.method === 'GET') {
+        return new Response(JSON.stringify({ items }), { headers: cors });
+      }
+
+      if (request.method === 'POST') {
+        const ack = url.searchParams.get('ack');
+        let next;
+        if (ack) {
+          const done = new Set(ack.split(','));
+          next = items.filter(i => !done.has(i.id));
+        } else {
+          let body = {};
+          try { body = await request.json(); } catch {}
+          const link = String(body.url || '').trim();
+          if (!/^https?:\/\//i.test(link) || link.length > 2000) {
+            return new Response(JSON.stringify({ error: 'invalid url' }), { status: 400, headers: cors });
+          }
+          next = items.some(i => i.url === link)
+            ? items
+            : [...items, { id: crypto.randomUUID(), url: link, at: Date.now() }].slice(-100);
+        }
+        await env.REELMAP.put(key, JSON.stringify(next), { expirationTtl: 60 * 60 * 24 * 90 });
+        return new Response(JSON.stringify({ ok: true, waiting: next.length }), { headers: cors });
+      }
+    }
+
     // ── Share route ─────────────────────────────────────────────────────────
     const shareId = url.searchParams.get('share');
     if (shareId) {
