@@ -439,7 +439,9 @@ function init() {
   renderList();
   updateCount();
   checkShareHash();
-  pullFromKV();
+  pullFromKV().then(processInbox);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) processInbox(); });
+  setInterval(() => { if (!document.hidden) processInbox(); }, 60000);
 }
 
 function initMap() {
@@ -572,6 +574,83 @@ async function pullFromKV() {
       showToast('☁️ Synced from cloud');
     }
   } catch(e) {}
+}
+
+// ── Inbox: links shared from the phone app ─────────────────────────────────
+let inboxBusy = false;
+
+function addSharedPin(lat, lng, placeName, reel) {
+  const nearby = pins().find(p => distanceMeters(p.lat, p.lng, lat, lng) < 200);
+  if (nearby) {
+    if (!nearby.reels) {
+      nearby.reels = [{ url: nearby.url, caption: nearby.caption, thumbnail: nearby.thumbnail, todo: nearby.tip, tips: nearby.tips, addedAt: nearby.savedAt }];
+    }
+    if (nearby.reels.find(r => r.url === reel.url)) return null;
+    nearby.reels.push(reel);
+    return nearby;
+  }
+  const pin = {
+    id: uid(), placeName, lat, lng,
+    savedAt: new Date().toISOString(),
+    url: reel.url, caption: reel.caption, thumbnail: reel.thumbnail,
+    tip: reel.todo, tips: reel.tips,
+    reels: [reel],
+  };
+  activeBoard().pins.push(pin);
+  return pin;
+}
+
+async function processInbox() {
+  if (!WORKER_URL || inboxBusy) return;
+  inboxBusy = true;
+  try {
+    const res = await fetch(`${WORKER_URL}/?inbox=${getSyncId()}`);
+    const { items = [] } = await res.json();
+    if (!items.length) return;
+    if (!(localStorage.getItem('groq-key') || '').trim()) {
+      showToast(`📥 ${items.length} shared link${items.length > 1 ? 's' : ''} waiting — add your Groq key in Settings`);
+      return;
+    }
+
+    for (const item of items) {
+      let lastPin = null, added = 0;
+      try {
+        const param = isRedditUrl(item.url) ? 'reddit' : 'url';
+        const data = await (await fetch(`${WORKER_URL}/?${param}=${encodeURIComponent(item.url)}`)).json();
+        const caption = data.caption || '';
+        const locations = caption ? await groqExtractLocations(caption) : [];
+        for (const loc of locations) {
+          if (!loc.place) continue;
+          const geo = await geocodePlace(loc.place);
+          if (!geo) continue;
+          const pin = addSharedPin(geo.lat, geo.lng, geo.display, {
+            url: item.url, caption, thumbnail: data.thumbnail || '',
+            todo: loc.todo || '', tips: loc.tips || '',
+            addedAt: new Date().toISOString(),
+          });
+          if (pin) { lastPin = pin; added++; }
+        }
+      } catch (e) {
+        continue; // leave it in the inbox and try again next round
+      }
+
+      await fetch(`${WORKER_URL}/?inbox=${getSyncId()}&ack=${item.id}`, { method: 'POST' });
+      if (added) {
+        savePins();
+        renderMapPins();
+        renderList();
+        updateCount();
+        showToast(`📥 ${added} pin${added > 1 ? 's' : ''} added from a shared link`);
+        map.flyTo([lastPin.lat, lastPin.lng], Math.max(map.getZoom(), 11), { duration: 1 });
+        setTimeout(() => beaconNewPin(lastPin.id), 1000);
+      } else {
+        showToast('📥 Shared link had no location we could find');
+      }
+    }
+  } catch (e) {
+  } finally {
+    inboxBusy = false;
+  }
 }
 
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
