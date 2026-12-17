@@ -2679,7 +2679,7 @@ function initFab() {
 
 // ── PWA Service Worker + Share Target ─────────────────────────────────────
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').then(reg => {
+  navigator.serviceWorker.register('sw.js').then(reg => {
     console.log('SW registered');
   });
 

@@ -12,7 +12,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
 
   // Handle share target — redirect to home with shared URL as hash
-  if (url.pathname === '/share-target') {
+  if (url.pathname.endsWith('/share-target')) {
+    const home = self.registration.scope;
     const sharedUrl = url.searchParams.get('url') || url.searchParams.get('text') || '';
     // Extract Instagram/YouTube URL from the shared text
     const match = sharedUrl.match(/https?:\/\/[^\s]+/);
@@ -25,10 +26,10 @@ self.addEventListener('fetch', e => {
           // App already open — post message to it
           allClients[0].postMessage({ type: 'SHARE_URL', url: reelUrl });
           allClients[0].focus();
-          return Response.redirect('/', 303);
+          return Response.redirect(home, 303);
         }
         // App not open — redirect with URL in hash
-        return Response.redirect(`/#share=${encodeURIComponent(reelUrl)}`, 303);
+        return Response.redirect(`${home}#share=${encodeURIComponent(reelUrl)}`, 303);
       })()
     );
     return;

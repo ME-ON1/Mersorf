@@ -2,7 +2,7 @@
   "name": "Reel to Map",
   "short_name": "ReelMap",
   "description": "Turn saved reels into a trip itinerary",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#0d1117",
   "theme_color": "#0d1117",
@@ -15,7 +15,7 @@
     }
   ],
   "share_target": {
-    "action": "/share-target",
+    "action": "share-target",
     "method": "GET",
     "params": {
       "url": "url",
